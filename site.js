@@ -567,7 +567,7 @@
         (K.recurring ? '<p class="cancel-line">' + cancelHTML() + '</p>' : '');
       if (canPay) {
         h += '<a class="btn" href="' + esc(solaLink(base, price, ref, kind, f)) + '">Continue to secure card payment</a>' +
-          '<p class="note">You will pay on our secure payment page (Sola). Have a photo? Email it with your listing number to <a href="' + esc(mailto(kind === "rental" ? RENTALS : LISTINGS, subj + " photo", "Listing number: " + ref)) + '">' + esc(kind === "rental" ? RENTALS : LISTINGS) + '</a>.</p>';
+          '<p class="note">You will pay on our secure payment page (Sola).</p>';
       } else {
         h += '<div class="soon"><b>Payment link coming soon \u2014 call <a href="tel:+18454148007">' + esc(PHONE) + '</a></b>' +
           '<p>Meanwhile, send us your listing by email and we will call you to finish.' + (kind === "rental" && photoURL ? " Please attach your photo to the email." : "") + '</p></div>' +
