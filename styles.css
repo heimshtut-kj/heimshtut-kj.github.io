@@ -452,4 +452,6 @@ section[id]{scroll-margin-top:104px}
 .pay-meta dd{margin:2px 0 0;font-size:1rem;color:var(--ink)}
 .pay-note-ok{background:#e3f1e6;color:#1f5130;border-radius:12px;padding:12px 14px;margin:0;font-size:.94rem;width:100%}
 .pay-note-ok a{color:#1f5130;font-weight:700}
-@media (min-width:900px){.pay-grid{grid-template-columns:.92fr 1.08fr;gap:32px}.pay-card{padding:24px}}
+.ifield-box:focus-within{border-color:var(--p);box-shadow:0 0 0 3px rgba(104,30,58,.15)}
+.sola-form .row2{align-items:end}
+@media (min-width:900px){.lst-pay{max-width:100%;padding:32px}.pay-grid{grid-template-columns:.88fr 1.12fr;gap:36px}.pay-card{padding:28px}}
