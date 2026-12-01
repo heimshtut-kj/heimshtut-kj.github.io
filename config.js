@@ -13,11 +13,12 @@ window.HEIMSHTUT_CONFIG = {
   mailchimpFormAction: "https://heimshtut.us20.list-manage.com/subscribe/post?u=c882a32780273e44ffaf06c38&id=1a14b3166f&f_id=0010cdedf0",
   mailchimpHoneypot: "b_c882a32780273e44ffaf06c38_1a14b3166f",   // Mailchimp's hidden anti-bot field name (from the same embed code)
 
-  /* 2) SOLA (Cardknox) PAYMENTSITE — hosted payment page link from the Sola portal,
-     it looks like: https://secure.cardknox.com/heimshtut
-     The site adds the amount and the listing number to it (xAmount, xInvoice, xDescription).
-     No API keys here, ever: this file is public.
-     Empty = "Payment link coming soon — call 845-414-8007" + email the listing. */
+  /* 2) SOLA (Cardknox) ONLINE CHECKOUT — iFields public token key + payment backend
+     (Zero secret API keys here — iFields key is public token-only; secret key lives encrypted
+     on Cloudflare Workers). Connected Dec 1, 2026. */
+  solaIfieldsKey: "ifields_heimshtut0deb84ce45ca4c24846539e071fa",
+  solaIfieldsVersion: "3.5.2607.1401",
+  solaPayEndpoint: "https://heimshtut-pay.ads-3ce.workers.dev/api/pay",
   solaPaymentSiteUrl: "",
 
   /* 3) PRICES in US dollars (numbers, e.g. 25 or 150).

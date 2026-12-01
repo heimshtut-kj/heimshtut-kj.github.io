@@ -165,11 +165,400 @@
       photoURL = file && /^image\//.test(file.type) ? URL.createObjectURL(file) : ""; render();
     });
     render();
+
+    function collectListing() {
+      if (kind === "rental") {
+        var ts = f.elements.type, to = ts && ts.options[ts.selectedIndex];
+        var rs = f.elements.rooms, ro = rs && rs.options[rs.selectedIndex];
+        return {
+          type: val(f, "type"),
+          typeLabel: to && to.value ? to.text : "",
+          rooms: val(f, "rooms"),
+          roomsLabel: ro && ro.value ? (ro.getAttribute("data-label") || ro.text) : "",
+          area: val(f, "area"),
+          rent: Number(val(f, "rent")) || 0,
+          description: val(f, "description"),
+          name: val(f, "name"),
+          phone: val(f, "phone"),
+          email: val(f, "email"),
+          hasPhotoNote: Boolean(photoURL)
+        };
+      }
+      var cs = f.elements.category, co = cs && cs.options[cs.selectedIndex];
+      return {
+        category: val(f, "category"),
+        categoryLabel: co && co.value ? (co.getAttribute("data-label") || co.text) : "",
+        text: val(f, "text"),
+        name: val(f, "name"),
+        phone: val(f, "phone"),
+        email: val(f, "email")
+      };
+    }
+
+    var ifieldsReady = false;
+    var ifieldsMounted = false;
+    var lastCardState = { issuer: "", cardValid: false, cvvValid: false, cardLen: 0, cvvLen: 0 };
+
+    function issuerLabel(code) {
+      var m = { visa: "Visa", mastercard: "Mastercard", amex: "Amex", discover: "Discover", diners: "Diners", jcb: "JCB" };
+      return m[(code || "").toLowerCase()] || "";
+    }
+
+    function initSolaIfields(ifKey, cardBox, cvvBox, brandEl) {
+      if (ifieldsReady) return;
+      if (typeof window.setAccount !== "function") {
+        setTimeout(function () { initSolaIfields(ifKey, cardBox, cvvBox, brandEl); }, 150);
+        return;
+      }
+      ifieldsReady = true;
+      var innerStyle = {
+        border: "0",
+        outline: "0",
+        margin: "0",
+        padding: "0",
+        width: "100%",
+        height: "44px",
+        "line-height": "44px",
+        background: "transparent",
+        "font-family": "Inter, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif",
+        "font-size": "16px",
+        color: "#231c1f",
+        "box-sizing": "border-box"
+      };
+      try {
+        window.setAccount(ifKey, "HeimshtutWeb", "1.0.0");
+        if (typeof window.setIfieldStyle === "function") {
+          window.setIfieldStyle("card-number", innerStyle);
+          window.setIfieldStyle("cvv", innerStyle);
+        }
+        if (typeof window.enableAutoFormatting === "function") {
+          window.enableAutoFormatting(" ");
+        }
+        if (typeof window.addIfieldCallback === "function") {
+          window.addIfieldCallback("focus", function (d) {
+            if (d && d.ifield === "card-number") cardBox.classList.add("is-focused");
+            if (d && d.ifield === "cvv") cvvBox.classList.add("is-focused");
+          });
+          window.addIfieldCallback("blur", function (d) {
+            if (d && d.ifield === "card-number") cardBox.classList.remove("is-focused");
+            if (d && d.ifield === "cvv") cvvBox.classList.remove("is-focused");
+          });
+          var onState = function (d) {
+            if (!d) return;
+            lastCardState.issuer = d.issuer || "";
+            lastCardState.cardValid = Boolean(d.cardNumberIsValid);
+            lastCardState.cvvValid = Boolean(d.cvvIsValid);
+            lastCardState.cardLen = d.cardNumberFormattedLength || 0;
+            lastCardState.cvvLen = d.cvvLength || 0;
+            var lbl = issuerLabel(d.issuer);
+            if (brandEl) {
+              brandEl.textContent = lbl;
+              brandEl.hidden = !lbl;
+            }
+            cardBox.classList.toggle("is-valid", lastCardState.cardLen > 0 && lastCardState.cardValid);
+            cardBox.classList.toggle("is-invalid", lastCardState.cardLen > 0 && !lastCardState.cardValid && lastCardState.cardLen >= 12);
+            cvvBox.classList.toggle("is-valid", lastCardState.cvvLen > 0 && lastCardState.cvvValid);
+            cvvBox.classList.toggle("is-invalid", lastCardState.cvvLen > 0 && !lastCardState.cvvValid && lastCardState.cvvLen >= 3);
+          };
+          window.addIfieldCallback("input", onState);
+          window.addIfieldCallback("issuerupdated", onState);
+        }
+      } catch (err) {
+        // iFields init error will surface cleanly if submit is attempted
+      }
+    }
+
+    function renderReceipt(res, listingSnapshot, previewHtml) {
+      var isRental = kind === "rental";
+      var nextBill = res.recurring && res.recurring.nextChargeDate ? res.recurring.nextChargeDate : "";
+      var subj = K.title + " Paid — " + res.listingRef;
+      var receiptText = [
+        "HEIMSHTUT PAYMENT RECEIPT",
+        "Listing Ref: " + res.listingRef,
+        "Sola Confirmation #: " + (res.solaRefNum || "—"),
+        "Type: " + (isRental ? "Rental Listing ($45/month recurring)" : "Classified Ad ($15 one-time)"),
+        "Amount Charged Today: " + (res.amountFormatted || money(res.amount)),
+        res.maskedCard ? "Card: " + [res.cardType, res.maskedCard].filter(Boolean).join(" ") : "",
+        isRental && nextBill ? "Next Monthly Charge: " + nextBill + " ($45.00/mo until cancelled)" : "",
+        "",
+        plainText(kind, f)
+      ].filter(function (line, i, arr) { return line !== "" || (i > 0 && arr[i - 1] !== ""); }).join("\n");
+
+      var recurNote = "";
+      if (isRental) {
+        if (res.recurring && res.recurring.active) {
+          recurNote = '<p class="pay-note-ok"><b>Monthly billing active:</b> Your card will be charged $45/month starting <b>' + esc(nextBill) + '</b>. Cancel anytime by calling <a href="tel:+18454148007">' + esc(PHONE) + '</a> or emailing <a href="' + esc(mailto(LISTINGS, "Cancel rental " + res.listingRef)) + '">' + esc(LISTINGS) + '</a>.</p>';
+        } else {
+          recurNote = '<p class="pay-note-ok"><b>Today’s $45 payment succeeded!</b> Our office received your rental details and will complete your monthly billing schedule (no extra charge today).</p>';
+        }
+      }
+
+      var h = '<div class="pay-done">' +
+        '<div class="pay-done-head"><span class="pay-check" aria-hidden="true">&#10003;</span><div><p class="eyebrow">Payment confirmed</p><h3>Thank you! Your ' + (isRental ? "rental listing" : "classified ad") + ' is submitted.</h3></div></div>' +
+        '<dl class="pay-meta">' +
+          '<div><dt>Reference #</dt><dd><b>' + esc(res.listingRef) + '</b></dd></div>' +
+          '<div><dt>Sola Confirmation #</dt><dd><b>' + esc(res.solaRefNum || "—") + '</b></dd></div>' +
+          '<div><dt>Amount Paid</dt><dd><b>' + esc(res.amountFormatted || money(res.amount)) + (isRental ? " / mo" : "") + '</b></dd></div>' +
+          (res.maskedCard ? '<div><dt>Card</dt><dd>' + esc([res.cardType, res.maskedCard].filter(Boolean).join(" ")) + '</dd></div>' : '') +
+        '</dl>' +
+        recurNote +
+        (res.customerReceiptSent ? '<p class="note">A payment receipt has also been emailed to <b>' + esc(listingSnapshot.email) + '</b>.</p>' : '') +
+        (isRental && photoURL ? '<p class="note"><b>Sending your rental photo:</b> Click “Email copy to classifieds@heimshtut.com” below and attach your photo with Reference # <b>' + esc(res.listingRef) + '</b>.</p>' : '') +
+        '<div class="lp lp-final ' + (isRental ? "lp-rental" : "lp-classified") + '">' + previewHtml + '</div>' +
+        '<div class="pay-acts">' +
+          '<a class="btn" href="' + esc(mailto(LISTINGS, subj, receiptText)) + '">Email copy to ' + esc(LISTINGS) + '</a>' +
+          '<button type="button" class="btn btn-outline" data-copy-receipt>Copy receipt</button>' +
+          '<button type="button" class="btn btn-outline" data-print-receipt>Print receipt</button>' +
+        '</div>' +
+        '<p><a class="linkbtn" href="' + esc(location.pathname) + '">Submit another ' + (isRental ? "rental" : "classified") + '</a></p>' +
+      '</div>';
+
+      step2.innerHTML = h;
+      ifieldsMounted = false;
+      ifieldsReady = false;
+      var cpBtn = $("[data-copy-receipt]", step2);
+      if (cpBtn) cpBtn.onclick = function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(receiptText).then(function () {
+            cpBtn.textContent = "Receipt copied!";
+            setTimeout(function () { cpBtn.textContent = "Copy receipt"; }, 2500);
+          });
+        }
+      };
+      var prBtn = $("[data-print-receipt]", step2);
+      if (prBtn) prBtn.onclick = function () { window.print(); };
+      step2.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function showSolaCheckout(price, ifKey, endpoint) {
+      var isRental = kind === "rental";
+      var ver = (C.solaIfieldsVersion || "3.5.2607.1401").trim();
+      var iframeSrc = "https://cdn.cardknox.com/ifields/" + encodeURIComponent(ver) + "/ifield.htm";
+      var btnLabel = isRental ? ("Pay " + money(price) + "/mo & Submit Rental") : ("Pay " + money(price) + " & Submit Ad");
+
+      if (!ifieldsMounted) {
+        var h = '<div class="pay-grid">' +
+          '<div class="pay-summary">' +
+            '<p class="eyebrow">Step 2 of 2 · Review &amp; payment</p>' +
+            '<h3>' + (isRental ? "Review your rental" : "Review your classified") + '</h3>' +
+            '<div class="lp lp-final ' + (isRental ? "lp-rental" : "lp-classified") + '" data-pay-preview></div>' +
+            '<div class="pay-price-box">' +
+              '<p class="pay-price price-tag">' + (priceHTML(kind) || esc(money(price)) + esc(K.per)) + '</p>' +
+              (isRental ? '<p class="cancel-line">' + cancelHTML() + '</p>' : '<p class="pay-subnote">One-time charge · Mailed to every home in Kiryas Joel</p>') +
+            '</div>' +
+            '<p><button type="button" class="linkbtn" data-back>&#8592; Edit listing details</button></p>' +
+          '</div>' +
+          '<div class="pay-card">' +
+            '<div class="pay-card-head">' +
+              '<h3>Secure card payment</h3>' +
+              '<span class="pay-lock" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> SSL Encrypted</span>' +
+            '</div>' +
+            '<form class="sola-form" novalidate>' +
+              '<div class="fld">' +
+                '<span class="fld-top">Card number <em class="card-brand" data-card-brand hidden></em></span>' +
+                '<div class="ifield-box" data-ifield-wrap="card-number">' +
+                  '<iframe class="ifield-frame" data-ifields-id="card-number" data-ifields-placeholder="1234 5678 9012 3456" src="' + esc(iframeSrc) + '" title="Card number" frameborder="0" scrolling="no"></iframe>' +
+                '</div>' +
+                '<input type="hidden" name="xCardNum" data-ifields-id="card-number-token">' +
+              '</div>' +
+              '<div class="row2">' +
+                '<label class="fld"><span>Expiration <em>(MM / YY)</em></span>' +
+                  '<input type="text" name="exp" required inputmode="numeric" autocomplete="cc-exp" placeholder="MM / YY" maxlength="7"></label>' +
+                '<div class="fld"><span>CVV</span>' +
+                  '<div class="ifield-box" data-ifield-wrap="cvv">' +
+                    '<iframe class="ifield-frame" data-ifields-id="cvv" data-ifields-placeholder="123" src="' + esc(iframeSrc) + '" title="Security code (CVV)" frameborder="0" scrolling="no"></iframe>' +
+                  '</div>' +
+                  '<input type="hidden" name="xCVV" data-ifields-id="cvv-token">' +
+                '</div>' +
+              '</div>' +
+              '<div class="row2">' +
+                '<label class="fld"><span>Name on card</span>' +
+                  '<input type="text" name="cardName" required maxlength="100" autocomplete="cc-name" placeholder="Full name on card"></label>' +
+                '<label class="fld"><span>Billing ZIP code</span>' +
+                  '<input type="text" name="zip" required inputmode="numeric" autocomplete="postal-code" maxlength="12" placeholder="10950"></label>' +
+              '</div>' +
+              (isRental
+                ? '<label class="consent-box"><input type="checkbox" name="recurringConsent" required><span><b>I authorize Heimshtut to charge ' + esc(money(price)) + '/month until I cancel.</b><small>Charged ' + esc(money(price)) + ' today, then ' + esc(money(price)) + ' monthly starting next month. Cancel anytime by calling ' + esc(PHONE) + ' or emailing ' + esc(LISTINGS) + '.</small></span></label>'
+                : '') +
+              '<label data-ifields-id="card-data-error" class="sr-ifield-err" hidden></label>' +
+              '<div class="pay-err" data-pay-err role="alert" hidden></div>' +
+              '<button type="submit" class="btn pay-submit" data-pay-btn><span class="pay-spin" hidden></span><span data-pay-btn-text>' + esc(btnLabel) + '</span></button>' +
+              '<p class="pay-trust"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Secured by <b>Sola Payments</b> · Card details encrypted directly by Sola</p>' +
+            '</form>' +
+          '</div>' +
+        '</div>';
+
+        step2.innerHTML = h;
+        ifieldsMounted = true;
+
+        var solaForm = $(".sola-form", step2);
+        var expInput = solaForm.elements.exp;
+        var errBox = $("[data-pay-err]", step2);
+        var ifErrLabel = $("[data-ifields-id='card-data-error']", step2);
+        var submitBtn = $("[data-pay-btn]", step2);
+        var submitTxt = $("[data-pay-btn-text]", step2);
+        var spinEl = $(".pay-spin", step2);
+        var cardWrap = $("[data-ifield-wrap='card-number']", step2);
+        var cvvWrap = $("[data-ifield-wrap='cvv']", step2);
+        var brandEl = $("[data-card-brand]", step2);
+
+        function setErr(msg) {
+          if (!msg) { errBox.hidden = true; errBox.textContent = ""; return; }
+          errBox.textContent = msg;
+          errBox.hidden = false;
+        }
+        function setBusy(busy) {
+          submitBtn.disabled = busy;
+          spinEl.hidden = !busy;
+          submitTxt.textContent = busy ? "Processing payment…" : btnLabel;
+        }
+
+        // Auto-format MM / YY
+        expInput.addEventListener("input", function () {
+          var d = expInput.value.replace(/\D/g, "").slice(0, 4);
+          if (d.length >= 3) expInput.value = d.slice(0, 2) + " / " + d.slice(2);
+          else expInput.value = d;
+        });
+
+        $("[data-back]", step2).onclick = function () {
+          setErr("");
+          box.classList.remove("paying");
+          step2.hidden = true;
+          f.scrollIntoView({ behavior: "smooth", block: "start" });
+        };
+
+        // Initialize iFields once iframes load
+        var iframes = $$("iframe.ifield-frame", step2);
+        var loadedCount = 0;
+        iframes.forEach(function (fr) {
+          fr.addEventListener("load", function () {
+            loadedCount += 1;
+            if (loadedCount >= iframes.length) initSolaIfields(ifKey, cardWrap, cvvWrap, brandEl);
+          });
+        });
+        setTimeout(function () { initSolaIfields(ifKey, cardWrap, cvvWrap, brandEl); }, 600);
+
+        solaForm.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          setErr("");
+
+          var expDigits = (expInput.value || "").replace(/\D/g, "");
+          if (!/^\d{4}$/.test(expDigits)) {
+            setErr("Please enter the card expiration date as MM / YY.");
+            expInput.focus();
+            return;
+          }
+          var mm = parseInt(expDigits.slice(0, 2), 10);
+          var yy = 2000 + parseInt(expDigits.slice(2, 4), 10);
+          var now = new Date();
+          if (mm < 1 || mm > 12) {
+            setErr("Expiration month must be between 01 and 12.");
+            expInput.focus();
+            return;
+          }
+          if (yy < now.getFullYear() || (yy === now.getFullYear() && mm < (now.getMonth() + 1))) {
+            setErr("This card appears to be expired. Please check the expiration date.");
+            expInput.focus();
+            return;
+          }
+          var cardName = (solaForm.elements.cardName.value || "").trim();
+          if (cardName.length < 2) {
+            setErr("Please enter the name on the card.");
+            solaForm.elements.cardName.focus();
+            return;
+          }
+          var zip = (solaForm.elements.zip.value || "").trim();
+          if (zip.length < 3) {
+            setErr("Please enter your billing ZIP code.");
+            solaForm.elements.zip.focus();
+            return;
+          }
+          if (isRental && (!solaForm.elements.recurringConsent || !solaForm.elements.recurringConsent.checked)) {
+            setErr("Please check the authorization box to confirm the $45/month recurring charge.");
+            if (solaForm.elements.recurringConsent) solaForm.elements.recurringConsent.focus();
+            return;
+          }
+          if (typeof window.getTokens !== "function") {
+            setErr("Secure card fields are still loading. Please wait a second and try again.");
+            return;
+          }
+
+          setBusy(true);
+          window.getTokens(
+            function () {
+              var cardTok = ($("[data-ifields-id='card-number-token']", solaForm) || {}).value || "";
+              var cvvTok = ($("[data-ifields-id='cvv-token']", solaForm) || {}).value || "";
+              if (!cardTok || !cvvTok) {
+                setBusy(false);
+                setErr((ifErrLabel && ifErrLabel.textContent.trim()) || "Please enter a valid card number and CVV.");
+                return;
+              }
+              var listingSnapshot = collectListing();
+              var previewHtml = prev.innerHTML;
+              fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  kind: kind,
+                  cardToken: cardTok,
+                  cvvToken: cvvTok,
+                  exp: expDigits,
+                  cardName: cardName,
+                  zip: zip,
+                  recurringConsent: isRental ? true : false,
+                  listing: listingSnapshot
+                })
+              })
+              .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Unexpected server response." }; }); })
+              .then(function (res) {
+                setBusy(false);
+                if (res && res.ok) {
+                  renderReceipt(res, listingSnapshot, previewHtml);
+                } else {
+                  setErr((res && res.error) || "Payment could not be completed. Please check your card details and try again.");
+                }
+              })
+              .catch(function () {
+                setBusy(false);
+                setErr("Connection error while processing payment. Please try again or call " + PHONE + ".");
+              });
+            },
+            function () {
+              setBusy(false);
+              var msg = (ifErrLabel && ifErrLabel.textContent.trim()) || "Please check your card number and CVV security code.";
+              setErr(msg);
+            },
+            30000
+          );
+        });
+      }
+
+      // Refresh preview card & prefill cardholder name from Step 1 if empty
+      var prevSlot = $("[data-pay-preview]", step2);
+      if (prevSlot) prevSlot.innerHTML = prev.innerHTML;
+      var cn = $(".sola-form", step2) && $(".sola-form", step2).elements.cardName;
+      if (cn && !cn.value.trim() && val(f, "name")) cn.value = val(f, "name");
+
+      box.classList.add("paying");
+      step2.hidden = false;
+      step2.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
     f.addEventListener("submit", function (e) {
       e.preventDefault();
       $$("[data-msg]", f).forEach(function (el) { el.setCustomValidity(el.required && !(el.value || "").trim() ? el.getAttribute("data-msg") : ""); });
       if (!f.checkValidity()) { f.reportValidity && f.reportValidity(); return; }
-      var ref = makeRef(K.pre), price = +(K.price() || 0), base = (C.solaPaymentSiteUrl || "").trim(), canPay = price > 0 && /^https:\/\//.test(base);
+
+      var price = +(K.price() || 0);
+      var ifKey = (C.solaIfieldsKey || "").trim();
+      var payEndpoint = (C.solaPayEndpoint || "").trim();
+      if (price > 0 && /^ifields_/.test(ifKey) && /^https:\/\//.test(payEndpoint)) {
+        showSolaCheckout(price, ifKey, payEndpoint);
+        return;
+      }
+
+      // Fallback if iFields config is ever cleared (PaymentSITE link or email fallback)
+      var ref = makeRef(K.pre), base = (C.solaPaymentSiteUrl || "").trim(), canPay = price > 0 && /^https:\/\//.test(base);
       var subj = K.title + " " + ref, body = "Listing number: " + ref + (price > 0 ? "\nPrice: " + money(price) + (K.recurring ? " / month (billed monthly until cancelled)" : (+(C.prices || {}).classifiedRegular > price ? " (sale, reg. " + money(+C.prices.classifiedRegular) + ")" : "")) : "") + "\n\n" + plainText(kind, f) + "\n";
       var h = '<p class="eyebrow">Step 2 of 2</p><h3>Review &amp; payment</h3>' +
         '<div class="lp lp-final ' + (kind === "rental" ? "lp-rental" : "lp-classified") + '">' + prev.innerHTML + '</div>' +
