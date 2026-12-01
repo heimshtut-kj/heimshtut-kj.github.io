@@ -41,6 +41,7 @@ window.HEIMSHTUT_CONFIG = {
 
   /* Where listings and signups are emailed while there is no payment link */
   listingsEmail: "classifieds@heimshtut.com",
+  rentalsEmail: "mail@heimshtut.com",
   adsEmail: "ads@heimshtut.com",
   phone: "845-414-8007"
 };

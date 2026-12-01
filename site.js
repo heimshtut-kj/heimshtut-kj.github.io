@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var C = window.HEIMSHTUT_CONFIG || {}, d = document;
-  var PHONE = C.phone || "845-414-8007", LISTINGS = C.listingsEmail || "classifieds@heimshtut.com", ADS = C.adsEmail || "ads@heimshtut.com";
+  var PHONE = C.phone || "845-414-8007", LISTINGS = C.listingsEmail || "classifieds@heimshtut.com", RENTALS = C.rentalsEmail || "mail@heimshtut.com", ADS = C.adsEmail || "ads@heimshtut.com";
   function $(s, r) { return (r || d).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || d).querySelectorAll(s)); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -143,7 +143,7 @@
     return h;
   }
   function cancelHTML() {
-    var em = C.listingsEmail || "classifieds@heimshtut.com";
+    var em = C.rentalsEmail || "mail@heimshtut.com";
     return 'Billed monthly until you cancel. To cancel, call <a href="tel:+18454148007">' + esc(PHONE) + '</a> or email <a href="' + esc(mailto(em, "Cancel my rental listing")) + '">' + esc(em) + '</a>.';
   }
   $$("[data-price-tag]").forEach(function (el) {
@@ -287,7 +287,7 @@
       var recurNote = "";
       if (isRental) {
         if (res.recurring && res.recurring.active) {
-          recurNote = '<p class="pay-note-ok"><b>Monthly billing active:</b> Your card will be charged $45/month starting <b>' + esc(nextBill) + '</b>. Cancel anytime by calling <a href="tel:+18454148007">' + esc(PHONE) + '</a> or emailing <a href="' + esc(mailto(LISTINGS, "Cancel rental " + res.listingRef)) + '">' + esc(LISTINGS) + '</a>.</p>';
+          recurNote = '<p class="pay-note-ok"><b>Monthly billing active:</b> Your card will be charged $45/month starting <b>' + esc(nextBill) + '</b>. Cancel anytime by calling <a href="tel:+18454148007">' + esc(PHONE) + '</a> or emailing <a href="' + esc(mailto(RENTALS, "Cancel rental " + res.listingRef)) + '">' + esc(RENTALS) + '</a>.</p>';
         } else {
           recurNote = '<p class="pay-note-ok"><b>Today’s $45 payment succeeded!</b> Our office received your rental details and will complete your monthly billing schedule (no extra charge today).</p>';
         }
@@ -303,10 +303,10 @@
         '</dl>' +
         recurNote +
         (res.customerReceiptSent ? '<p class="note">A payment receipt has also been emailed to <b>' + esc(listingSnapshot.email) + '</b>.</p>' : '') +
-        (isRental && photoURL ? '<p class="note"><b>Sending your rental photo:</b> Click “Email copy to classifieds@heimshtut.com” below and attach your photo with Reference # <b>' + esc(res.listingRef) + '</b>.</p>' : '') +
+        (isRental && photoURL ? '<p class="note"><b>Sending your rental photo:</b> Click “Email copy to ' + esc(RENTALS) + '” below and attach your photo with Reference # <b>' + esc(res.listingRef) + '</b>.</p>' : '') +
         '<div class="lp lp-final ' + (isRental ? "lp-rental" : "lp-classified") + '">' + previewHtml + '</div>' +
         '<div class="pay-acts">' +
-          '<a class="btn" href="' + esc(mailto(LISTINGS, subj, receiptText)) + '">Email copy to ' + esc(LISTINGS) + '</a>' +
+          '<a class="btn" href="' + esc(mailto(isRental ? RENTALS : LISTINGS, subj, receiptText)) + '">Email copy to ' + esc(isRental ? RENTALS : LISTINGS) + '</a>' +
           '<button type="button" class="btn btn-outline" data-copy-receipt>Copy receipt</button>' +
           '<button type="button" class="btn btn-outline" data-print-receipt>Print receipt</button>' +
         '</div>' +
@@ -378,7 +378,7 @@
                   '<input type="text" name="zip" required inputmode="numeric" autocomplete="postal-code" maxlength="12" placeholder="10950"></label>' +
               '</div>' +
               (isRental
-                ? '<label class="consent-box"><input type="checkbox" name="recurringConsent" required><span><b>I authorize Heimshtut to charge ' + esc(money(price)) + '/month until I cancel.</b><small>Charged ' + esc(money(price)) + ' today, then ' + esc(money(price)) + ' monthly starting next month. Cancel anytime by calling ' + esc(PHONE) + ' or emailing ' + esc(LISTINGS) + '.</small></span></label>'
+                ? '<label class="consent-box"><input type="checkbox" name="recurringConsent" required><span><b>I authorize Heimshtut to charge ' + esc(money(price)) + '/month until I cancel.</b><small>Charged ' + esc(money(price)) + ' today, then ' + esc(money(price)) + ' monthly starting next month. Cancel anytime by calling ' + esc(PHONE) + ' or emailing ' + esc(RENTALS) + '.</small></span></label>'
                 : '') +
               '<label data-ifields-id="card-data-error" class="sr-ifield-err" hidden></label>' +
               '<div class="pay-err" data-pay-err role="alert" hidden></div>' +
@@ -567,11 +567,11 @@
         (K.recurring ? '<p class="cancel-line">' + cancelHTML() + '</p>' : '');
       if (canPay) {
         h += '<a class="btn" href="' + esc(solaLink(base, price, ref, kind, f)) + '">Continue to secure card payment</a>' +
-          '<p class="note">You will pay on our secure payment page (Sola). Have a photo? Email it with your listing number to <a href="' + esc(mailto(LISTINGS, subj + " photo", "Listing number: " + ref)) + '">' + esc(LISTINGS) + '</a>.</p>';
+          '<p class="note">You will pay on our secure payment page (Sola). Have a photo? Email it with your listing number to <a href="' + esc(mailto(kind === "rental" ? RENTALS : LISTINGS, subj + " photo", "Listing number: " + ref)) + '">' + esc(kind === "rental" ? RENTALS : LISTINGS) + '</a>.</p>';
       } else {
         h += '<div class="soon"><b>Payment link coming soon \u2014 call <a href="tel:+18454148007">' + esc(PHONE) + '</a></b>' +
           '<p>Meanwhile, send us your listing by email and we will call you to finish.' + (kind === "rental" && photoURL ? " Please attach your photo to the email." : "") + '</p></div>' +
-          '<div class="pay-acts"><a class="btn" data-mail href="' + esc(mailto(LISTINGS, subj, body)) + '">Email my listing</a>' +
+          '<div class="pay-acts"><a class="btn" data-mail href="' + esc(mailto(kind === "rental" ? RENTALS : LISTINGS, subj, body)) + '">Email my listing</a>' +
           '<a class="btn btn-outline" href="tel:+18454148007">Call ' + esc(PHONE) + '</a></div>';
       }
       h += '<p><button type="button" class="linkbtn" data-back>\u2190 Back to edit</button></p>';
