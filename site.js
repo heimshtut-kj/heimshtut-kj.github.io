@@ -128,13 +128,30 @@
     return base + (base.indexOf("?") >= 0 ? "&" : "?") + q.join("&");
   }
   /* prices: sale (regular crossed out) + monthly cancel line, from config.js */
+  function getClassifiedPlans() {
+    var list = (C.prices && Array.isArray(C.prices.classifiedPlans) && C.prices.classifiedPlans.length)
+      ? C.prices.classifiedPlans
+      : [
+          { id: "1w", weeks: 1, label: "1 week",  price: 15, note: "One issue" },
+          { id: "2w", weeks: 2, label: "2 weeks", price: 25, note: "Save $5",  badge: "Save $5" },
+          { id: "4w", weeks: 4, label: "4 weeks", price: 45, note: "Save $15", badge: "Best value" }
+        ];
+    return list;
+  }
   function priceHTML(kind) {
     var P = C.prices || {}, h = "";
     if (kind === "classified") {
-      var now = +P.classified || 0, reg = +P.classifiedRegular || 0;
+      var now = +P.classified || 0;
       if (!(now > 0)) return "";
-      if (reg > now) h = '<span class="pt-sale">Sale</span> <s class="pt-reg" aria-label="regular price ' + esc(money(reg)) + '">' + esc(money(reg)) + '</s> <b class="pt-now">' + esc(money(now)) + '</b><small class="pt-note"> per ad (reg. ' + esc(money(reg)) + ')</small>';
-      else h = '<b class="pt-now">' + esc(money(now)) + '</b><small class="pt-note"> per ad</small>';
+      var plans = getClassifiedPlans();
+      if (plans.length > 1) {
+        h = plans.map(function (pl, idx) {
+          return (idx === 0 ? '<b class="pt-now">' + esc(money(pl.price)) + '</b>' : '<b>' + esc(money(pl.price)) + '</b>') +
+            '<small class="pt-note"> / ' + esc(pl.label) + '</small>';
+        }).join('<small class="pt-note"> · </small>');
+      } else {
+        h = '<b class="pt-now">' + esc(money(now)) + '</b><small class="pt-note"> per ad</small>';
+      }
     } else if (kind === "rental") {
       var m = +P.rentalMonthly || 0;
       if (!(m > 0)) return "";
@@ -276,7 +293,7 @@
         "HEIMSHTUT PAYMENT RECEIPT",
         "Listing Ref: " + res.listingRef,
         "Sola Confirmation #: " + (res.solaRefNum || "—"),
-        "Type: " + (isRental ? "Rental Listing ($45/month recurring)" : "Classified Ad ($15 one-time)"),
+        "Type: " + (isRental ? "Rental Listing ($45/month recurring)" : "Classified Ad (" + (res.planLabel || "1 week") + " — " + (res.amountFormatted || money(res.amount)) + " one-time)"),
         "Amount Charged Today: " + (res.amountFormatted || money(res.amount)),
         res.maskedCard ? "Card: " + [res.cardType, res.maskedCard].filter(Boolean).join(" ") : "",
         isRental && nextBill ? "Next Monthly Charge: " + nextBill + " ($45.00/mo until cancelled)" : "",
@@ -298,7 +315,7 @@
         '<dl class="pay-meta">' +
           '<div><dt>Reference #</dt><dd><b>' + esc(res.listingRef) + '</b></dd></div>' +
           '<div><dt>Sola Confirmation #</dt><dd><b>' + esc(res.solaRefNum || "—") + '</b></dd></div>' +
-          '<div><dt>Amount Paid</dt><dd><b>' + esc(res.amountFormatted || money(res.amount)) + (isRental ? " / mo" : "") + '</b></dd></div>' +
+          '<div><dt>Amount Paid</dt><dd><b>' + esc(res.amountFormatted || money(res.amount)) + (isRental ? " / mo" : (res.planLabel ? " (" + esc(res.planLabel) + ")" : "")) + '</b></dd></div>' +
           (res.maskedCard ? '<div><dt>Card</dt><dd>' + esc([res.cardType, res.maskedCard].filter(Boolean).join(" ")) + '</dd></div>' : '') +
         '</dl>' +
         recurNote +
@@ -334,18 +351,40 @@
       var isRental = kind === "rental";
       var ver = (C.solaIfieldsVersion || "3.5.2607.1401").trim();
       var iframeSrc = "https://cdn.cardknox.com/ifields/" + encodeURIComponent(ver) + "/ifield.htm";
-      var btnLabel = isRental ? ("Pay " + money(price) + "/mo & Submit Rental") : ("Pay " + money(price) + " & Submit Ad");
+      var cPlans = isRental ? [] : getClassifiedPlans();
+      var selectedPlan = cPlans[0] || { id: "1w", weeks: 1, label: "1 week", price: price };
+      function currentBtnLabel() {
+        if (isRental) return "Pay " + money(price) + "/mo & Submit Rental";
+        return "Pay " + money(selectedPlan.price) + " & Submit Ad (" + selectedPlan.label + ")";
+      }
+      var btnLabel = currentBtnLabel();
 
       if (!ifieldsMounted) {
+        var priceBoxHTML = isRental
+          ? '<div class="pay-price-box">' +
+              '<p class="pay-price price-tag">' + (priceHTML(kind) || esc(money(price)) + esc(K.per)) + '</p>' +
+              '<p class="cancel-line">' + cancelHTML() + '</p>' +
+            '</div>'
+          : '<div class="plan-picker" role="radiogroup" aria-label="Choose how many weeks">' +
+              '<p class="plan-title">Choose duration</p>' +
+              cPlans.map(function (pl, idx) {
+                return '<label class="plan-opt' + (idx === 0 ? ' is-selected' : '') + '">' +
+                  '<input type="radio" name="classifiedPlan" value="' + esc(pl.id) + '"' + (idx === 0 ? ' checked' : '') + '>' +
+                  '<span class="plan-left"><b>' + esc(pl.label) + '</b>' +
+                    (pl.badge ? '<em class="plan-badge">' + esc(pl.badge) + '</em>' : '<small>' + esc(pl.note || 'One-time') + '</small>') +
+                  '</span>' +
+                  '<strong class="plan-price">' + esc(money(pl.price)) + '</strong>' +
+                '</label>';
+              }).join('') +
+              '<p class="pay-subnote">One-time charge · Mailed to every home in Kiryas Joel</p>' +
+            '</div>';
+
         var h = '<div class="pay-grid">' +
           '<div class="pay-summary">' +
             '<p class="eyebrow">Step 2 of 2 · Review &amp; payment</p>' +
             '<h3>' + (isRental ? "Review your rental" : "Review your classified") + '</h3>' +
             '<div class="lp lp-final ' + (isRental ? "lp-rental" : "lp-classified") + '" data-pay-preview></div>' +
-            '<div class="pay-price-box">' +
-              '<p class="pay-price price-tag">' + (priceHTML(kind) || esc(money(price)) + esc(K.per)) + '</p>' +
-              (isRental ? '<p class="cancel-line">' + cancelHTML() + '</p>' : '<p class="pay-subnote">One-time charge · Mailed to every home in Kiryas Joel</p>') +
-            '</div>' +
+            priceBoxHTML +
             '<p><button type="button" class="linkbtn" data-back>&#8592; Edit listing details</button></p>' +
           '</div>' +
           '<div class="pay-card">' +
@@ -410,7 +449,20 @@
         function setBusy(busy) {
           submitBtn.disabled = busy;
           spinEl.hidden = !busy;
-          submitTxt.textContent = busy ? "Processing payment…" : btnLabel;
+          submitTxt.textContent = busy ? "Processing payment…" : currentBtnLabel();
+        }
+        if (!isRental) {
+          $$('input[name="classifiedPlan"]', step2).forEach(function (rad) {
+            rad.addEventListener("change", function () {
+              var found = cPlans.filter(function (p) { return p.id === rad.value; })[0];
+              if (found) selectedPlan = found;
+              $$(".plan-opt", step2).forEach(function (lbl) {
+                var inp = $("input", lbl);
+                lbl.classList.toggle("is-selected", Boolean(inp && inp.checked));
+              });
+              if (submitTxt && !submitBtn.disabled) submitTxt.textContent = currentBtnLabel();
+            });
+          });
         }
 
         // Auto-format MM / YY
@@ -500,6 +552,7 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   kind: kind,
+                  classifiedPlan: isRental ? undefined : selectedPlan.id,
                   cardToken: cardTok,
                   cvvToken: cvvTok,
                   exp: expDigits,

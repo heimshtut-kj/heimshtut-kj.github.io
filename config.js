@@ -27,8 +27,13 @@ window.HEIMSHTUT_CONFIG = {
      "classified" is lower (a sale). Sale over = set classified back to 25
      (or set classifiedRegular to null). Set by yossi Oct 30, 2026. */
   prices: {
-    classified: 15,          // one classified ad (sale price; this is the amount charged)
-    classifiedRegular: 25,   // regular price, shown crossed out
+    classified: 15,          // 1-week classified ad price (default)
+    classifiedRegular: 25,   // regular 1-week price, shown crossed out
+    classifiedPlans: [
+      { id: "1w", weeks: 1, label: "1 week",  price: 15, note: "One issue" },
+      { id: "2w", weeks: 2, label: "2 weeks", price: 25, note: "Save $5", badge: "Save $5" },
+      { id: "4w", weeks: 4, label: "4 weeks", price: 45, note: "Save $15", badge: "Best value" }
+    ],
     rentalMonthly: 45        // one rental listing, per month (charged monthly until cancelled)
   },
 
