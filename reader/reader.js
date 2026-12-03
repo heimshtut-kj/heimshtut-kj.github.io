@@ -40,7 +40,7 @@
   var pf = new St.PageFlip(book, {
     width: Math.round(pageW), height: Math.round(pageH), size: "fixed",
     showCover: true, usePortrait: !landscape, startPage: startLib(), drawShadow: true, maxShadowOpacity: 0.45,
-    flippingTime: 700, mobileScrollSupport: false, swipeDistance: 25, showPageCorners: true, disableFlipByClick: true
+    flippingTime: 220, mobileScrollSupport: false, swipeDistance: 25, showPageCorners: true, disableFlipByClick: true
   });
   if (!landscape) pf.getSettings && (pf.getSettings().usePortrait = true);
   pf.loadFromHTML(book.querySelectorAll(".page"));
@@ -67,8 +67,8 @@
   var count = document.querySelector(".count"), next = document.getElementById("next"), prev = document.getElementById("prev");
   function update() {
     var v = visible(), cur = pf.getCurrentPageIndex();
-    for (var k = cur - 4; k <= cur + 5; k++) load(k);
-    for (var j = 0; j < N; j++) if (j < cur - 12 || j > cur + 13) unload(j);
+    for (var k = cur - 8; k <= cur + 8; k++) load(k);
+    for (var j = 0; j < N; j++) if (j < cur - 16 || j > cur + 16) unload(j);
     // only the open page(s) keep a sharp zoom image; others go back to the display image (iPad memory)
     for (var q = 0; q < N; q++) { var qi = imgs[q]; if (qi && qi.getAttribute("data-hi") && v.indexOf(q) < 0) { qi.removeAttribute("data-hi"); if (qi.getAttribute("src")) qi.src = qi.getAttribute("data-src"); } }
     if (bookHi || pinched() || Z.s > 1.2) upgradeVisible();
@@ -127,7 +127,7 @@
   pf.on("flip", update); pf.on("changeOrientation", update);
   pf.on("changeState", function (e) {
     state = e.data; ov.classList.toggle("moving", state !== "read");
-    if (state !== "read") { hzL.classList.remove("on"); hzR.classList.remove("on"); } else placeOverlay();
+    if (state !== "read") { hzL.classList.remove("on"); hzR.classList.remove("on"); } else { if (dragReleased) { dragging = false; dragReleased = false; clearTimeout(dragT); } placeOverlay(); }
   });
   var coverBtn = document.getElementById("cover");
   update();
@@ -144,16 +144,16 @@
     }
     pf.flip(t, "bottom");
   }
-  var dragging = false;
+  var dragging = false, dragReleased = false, dragT = null;
   function dragRight() {
-    if (dragging) return; dragging = true;
-    var r = book.getBoundingClientRect(), y = r.top + r.height * 0.62, x0 = r.left + 12, x1 = r.left + r.width * 0.95, k = 0, steps = 14;
+    if (dragging) return; dragging = true; dragReleased = false; clearTimeout(dragT);
+    var r = book.getBoundingClientRect(), y = r.top + r.height * 0.62, x0 = r.left + 12, x1 = r.left + r.width * 0.95, k = 0, steps = 6;
     var target = document.elementFromPoint(x0, y) || book;
     function ev(type, x, el) { (el || target).dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pageX: x + window.scrollX, pageY: y + window.scrollY, button: 0, buttons: type === "mouseup" ? 0 : 1, view: window })); }
     ev("mousedown", x0);
     (function step() {
       k++; var x = x0 + (x1 - x0) * k / steps; ev("mousemove", x, target); ev("mousemove", x, window.document);
-      if (k < steps) requestAnimationFrame(step); else { ev("mouseup", x1, target); ev("mouseup", x1, window.document); setTimeout(function () { dragging = false; }, 750); }
+      if (k < steps) requestAnimationFrame(step); else { ev("mouseup", x1, target); ev("mouseup", x1, window.document); dragReleased = true; dragT = setTimeout(function () { dragging = false; dragReleased = false; }, 260); }
     })();
   }
   // ONE click/tap = ONE flip (Oct 29 2026 fix; yossi: "each click, two pages at a time").
@@ -161,7 +161,7 @@
   // disableFlipByClick; the corners sit inside our flip strips, so the strip used to flip a second time after it.
   // Every flip the library starts (its own corner/drag/swipe or ours) bumps flipSeq; a click/tap remembers flipSeq at
   // press time and the strip only acts if nothing has flipped since. Requests closer than GAP ms are one request.
-  var flipSeq = 0, lastFlipAt = 0, lastReqAt = 0, lastTouchEnd = 0, pendT = null, GAP = 500;   // 500 ms = the usual double-click time
+  var flipSeq = 0, lastFlipAt = 0, lastReqAt = 0, lastTouchEnd = 0, pendT = null, GAP = 140;   // 140 ms bounce guard while allowing rapid flipping (Dec 3 2026)
   pf.on("changeState", function (e) { if (e.data === "flipping" || e.data === "user_fold") { flipSeq++; lastFlipAt = Date.now(); } });
   function request(dir) {      // every page move from a button, strip, or key comes through here
     if (zoomed()) resetZoom();
@@ -169,18 +169,18 @@
     if (now - lastReqAt < GAP || now - lastFlipAt < GAP) return;   // double-click / bounce / a flip just started: once
     lastReqAt = now; clearTimeout(pendT);
     // a deliberate next click while the page is still turning: run it once the book is at rest
-    (function w() { if (state === "read" && !dragging) go(dir); else if (Date.now() - now < 1200) pendT = setTimeout(w, 40); })();
+    (function w() { if (state === "read" && !dragging) go(dir); else if (Date.now() - now < 600) pendT = setTimeout(w, 16); })();
   }
   next.onclick = function (e) { e.stopPropagation(); request(1); };
   prev.onclick = function (e) { e.stopPropagation(); request(-1); };
   // run a page move once the book is at rest (a corner curl may still be settling after a click)
-  function whenIdle(fn) { var t0 = Date.now(); (function w() { if (state === "read" && !dragging) fn(); else if (Date.now() - t0 < 900) setTimeout(w, 40); })(); }
+  function whenIdle(fn) { var t0 = Date.now(); (function w() { if (state === "read" && !dragging) fn(); else if (Date.now() - t0 < 600) setTimeout(w, 16); })(); }
   // front-cover button: straight back to page 1
   function goCover() {
     var v = visible(); if (v.indexOf(N - 1) >= 0) return;
     hideHint();
     pf.flip(N - 1, "bottom");
-    setTimeout(function () { if (visible().indexOf(N - 1) < 0 && state === "read") { pf.turnToPage(N - 1); update(); } }, 1200);
+    setTimeout(function () { if (visible().indexOf(N - 1) < 0 && state === "read") { pf.turnToPage(N - 1); update(); } }, 500);
   }
   if (coverBtn) coverBtn.onclick = function (e) { e.stopPropagation(); if (zoomed()) resetZoom(); var n = Date.now(); if (n - lastReqAt < GAP) return; lastReqAt = n; whenIdle(goCover); };
   // go to a typed page (Oct 30 2026, yossi: "jump to a specific page when typing the page number").
@@ -214,11 +214,11 @@
   }
   // the whole outer strip on each side flips (left = next, right = back, like the arrows); the center stays for zoom and swipe
   function stripFlip(z, seq, idx) {  // a strip click/tap: flip only if the library has not already flipped for this same press
-    setTimeout(function () { if (flipSeq === seq && pf.getCurrentPageIndex() === idx) request(z === "l" ? 1 : -1); }, 60);
+    setTimeout(function () { if (flipSeq === seq && pf.getCurrentPageIndex() === idx) request(z === "l" ? 1 : -1); }, 30);
   }
   // a press that lands right after a flip (the 2nd click of a double-click, or the mouse events a touch screen adds after a
   // tap) never reaches the library, so its corner-click flip cannot run a second time
-  function tooSoon(touch) { var n = Date.now(); return n - lastFlipAt < GAP || n - lastReqAt < GAP || (!touch && n - lastTouchEnd < 800); }
+  function tooSoon(touch) { var n = Date.now(); return n - lastFlipAt < GAP || n - lastReqAt < GAP || (!touch && n - lastTouchEnd < 450); }
   var down = null;
   book.addEventListener("mousedown", function (e) {
     if (!e.isTrusted) return;                                // our own portrait drag (dragRight) must reach the library
@@ -227,7 +227,7 @@
   }, true);
   book.addEventListener("click", function (e) {
     var d = down; down = null;
-    if (Date.now() - lastTouchEnd < 800) return;           // the mouse "click" a touch screen adds after a tap: already handled
+    if (Date.now() - lastTouchEnd < 450) return;           // the mouse "click" a touch screen adds after a tap: already handled
     if (!d || Math.abs(e.clientX - d.x) > 6 || Math.abs(e.clientY - d.y) > 6) return;
     var z = zoneAt(e.clientX, e.clientY); if (!z) return;
     stripFlip(z, d.seq, d.idx);
@@ -244,7 +244,7 @@
     if (moved && Math.abs(dx) > 25 && dy < 60 && Date.now() - tStart.at < 400) {
       // a quick sideways swipe the library did not turn (phone portrait, finger to the right = next page): turn it once
       tStart = null;
-      setTimeout(function () { if (flipSeq === seq && pf.getCurrentPageIndex() === idx && state === "read") request(dx > 0 ? 1 : -1); }, 80);
+      setTimeout(function () { if (flipSeq === seq && pf.getCurrentPageIndex() === idx && state === "read") request(dx > 0 ? 1 : -1); }, 40);
       return;
     }
     var z = !moved && quick ? zoneAt(tStart.x, tStart.y) : null; tStart = null; if (!z) return;
