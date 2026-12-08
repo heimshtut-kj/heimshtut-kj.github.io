@@ -80,7 +80,8 @@
   /* ---------- 3. place a listing: live preview -> continue to payment (Sola PaymentSITE) ---------- */
   var KIND = {
     rental: { title: "Rental listing", pre: "R", price: function () { return C.prices && C.prices.rentalMonthly; }, per: " / month", recurring: true },
-    classified: { title: "Classified ad", pre: "C", price: function () { return C.prices && C.prices.classified; }, per: "", recurring: false }
+    classified: { title: "Classified ad", pre: "C", price: function () { return C.prices && C.prices.classified; }, per: "", recurring: false },
+    invitation: { title: "Wedding invitation", pre: "I", price: function () { return C.prices && C.prices.invitation; }, per: "", recurring: false }
   };
   function val(f, n) { var el = f.elements[n]; if (!el) return ""; if (el.tagName === "SELECT") { var o = el.options[el.selectedIndex]; return o && o.value ? (o.hasAttribute("data-label") ? o.getAttribute("data-label") : o.text) : ""; } return (el.value || "").trim(); }
   function phoneFmt(p) { var x = String(p).replace(/\D/g, ""); if (x.length === 11 && x[0] === "1") x = x.slice(1); return x.length === 10 ? x.slice(0, 3) + "-" + x.slice(3, 6) + "-" + x.slice(6) : p; }
@@ -93,6 +94,20 @@
       '<p class="lp-price">' + (money(rent) ? esc(money(rent)) + '<small> / month</small>' : '<span class="lp-ph">$ rent / month</span>') + '</p>' +
       '<p class="lp-area">' + (esc(area) || '<span class="lp-ph">Address or area</span>') + '</p>' +
       '<p class="lp-desc" dir="auto">' + (lines(desc) || '<span class="lp-ph">Your description shows here.</span>') + '</p>' +
+      '<p class="lp-contact">' + (nm ? esc(nm) + " \u00b7 " : "") + (ph ? '\u260e ' + esc(phoneFmt(ph)) : '<span class="lp-ph">\u260e phone</span>') + (em ? ' \u00b7 ' + esc(em) : "") + '</p></div>';
+  }
+  function fmtBytes(n) {
+    if (!n || n < 1024) return (n || 0) + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + " KB";
+    return (n / (1024 * 1024)).toFixed(2) + " MB";
+  }
+  function invitationHTML(f, pdfFile) {
+    var ph = val(f, "phone"), em = val(f, "email"), nm = val(f, "name");
+    var fileHTML = pdfFile
+      ? '<div class="lp-inv-file"><span class="lp-inv-badge">PDF</span><div class="lp-inv-meta"><span class="lp-inv-name">' + esc(pdfFile.name) + '</span><span class="lp-inv-size">' + esc(fmtBytes(pdfFile.size)) + ' · Ready to submit</span></div></div><p class="lp-inv-ready">&#10003; Clear invitation PDF attached — no typing needed.</p>'
+      : '<div class="lp-inv-file"><span class="lp-inv-badge">PDF</span><div class="lp-inv-meta"><span class="lp-inv-name"><span class="lp-ph">No PDF uploaded yet</span></span><span class="lp-inv-size">Upload a clear PDF of your wedding invitation</span></div></div>';
+    return '<div class="lp-body"><p class="lp-inv-head"><span lang="yi" dir="rtl">חתונה אינוויטעשען</span><span>Wedding Invitation</span></p>' +
+      fileHTML +
       '<p class="lp-contact">' + (nm ? esc(nm) + " \u00b7 " : "") + (ph ? '\u260e ' + esc(phoneFmt(ph)) : '<span class="lp-ph">\u260e phone</span>') + (em ? ' \u00b7 ' + esc(em) : "") + '</p></div>';
   }
   function classifiedHTML(f) {
@@ -108,6 +123,9 @@
       L.push("Type: " + val(f, "type"), "Rooms: " + val(f, "rooms"), "Address / area: " + val(f, "area"), "Rent per month: " + (money(val(f, "rent")) || val(f, "rent")),
         "", "Description:", val(f, "description"), "", "Contact: " + [val(f, "name"), phoneFmt(val(f, "phone")), val(f, "email")].filter(Boolean).join(" \u00b7 "));
       if (f.elements.photo && f.elements.photo.files && f.elements.photo.files[0]) L.push("", "Photo: I will attach it to this email.");
+    } else if (kind === "invitation") {
+      var pf = f.elements.pdf && f.elements.pdf.files && f.elements.pdf.files[0];
+      L.push("Type: Wedding Invitation", "PDF File: " + (pf ? pf.name + " (" + fmtBytes(pf.size) + ")" : "(attached)"), "", "Contact: " + [val(f, "name"), phoneFmt(val(f, "phone")), val(f, "email")].filter(Boolean).join(" \u00b7 "));
     } else {
       var cs = f.elements.category, co = cs && cs.options[cs.selectedIndex];
       L.push("Category: " + (co && co.value ? co.text : ""), "", "Ad text:", val(f, "text"), "", "Contact: " + [val(f, "name"), phoneFmt(val(f, "phone")), val(f, "email")].filter(Boolean).join(" \u00b7 "));
@@ -156,6 +174,10 @@
       var m = +P.rentalMonthly || 0;
       if (!(m > 0)) return "";
       h = '<b class="pt-now">' + esc(money(m)) + '</b><small class="pt-note"> / month</small>';
+    } else if (kind === "invitation") {
+      var inv = +P.invitation || 0, reg = +P.invitationRegular || 0;
+      if (!(inv > 0)) return "";
+      h = (reg > inv ? '<span class="pt-sale">Special</span><s class="pt-reg">' + esc(money(reg)) + '</s>' : '') + '<b class="pt-now">' + esc(money(inv)) + '</b><small class="pt-note"> per invitation</small>';
     }
     return h;
   }
@@ -171,12 +193,45 @@
   });
 
   $$("form[data-listing]").forEach(function (f) {
-    var kind = f.getAttribute("data-listing"), K = KIND[kind], box = f.closest(".lst"), prev = $(".lp", box), step2 = $(".lst-pay", box), photoURL = "";
-    function render() { prev.innerHTML = kind === "rental" ? rentalHTML(f, photoURL) : classifiedHTML(f); }
+    var kind = f.getAttribute("data-listing"), K = KIND[kind], box = f.closest(".lst"), prev = $(".lp", box), step2 = $(".lst-pay", box), photoURL = "", selectedPdf = null;
+    function render() { prev.innerHTML = kind === "rental" ? rentalHTML(f, photoURL) : kind === "invitation" ? invitationHTML(f, selectedPdf) : classifiedHTML(f); }
     f.addEventListener("input", render); f.addEventListener("change", render);
     $$("[data-msg]", f).forEach(function (el) { el.addEventListener("input", function () { el.setCustomValidity(""); }); });
     var cnt = $(".cnt", f), ta = f.elements.text;
     if (cnt && ta) { var upd = function () { cnt.textContent = ta.value.length + " / " + ta.maxLength; }; ta.addEventListener("input", upd); upd(); }
+    if (f.elements.pdf) {
+      var pdfInp = f.elements.pdf, dropEl = pdfInp.closest(".pdf-drop"), pillEl = $("[data-pdf-pill]", f), errEl = $("[data-pdf-err]", f);
+      var setPdfErr = function (m) { if (errEl) { errEl.textContent = m || ""; errEl.hidden = !m; } pdfInp.setCustomValidity(m || ""); };
+      var handlePdfPick = function () {
+        var file = pdfInp.files && pdfInp.files[0];
+        selectedPdf = null;
+        if (dropEl) dropEl.classList.remove("has-file");
+        if (pillEl) { pillEl.hidden = true; pillEl.textContent = ""; }
+        if (!file) { setPdfErr(""); render(); return; }
+        if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
+          setPdfErr("Please choose a PDF file (.pdf).");
+          pdfInp.value = "";
+          render();
+          return;
+        }
+        if (file.size > 15 * 1024 * 1024) {
+          setPdfErr("PDF must be 15 MB or smaller. For larger files, please email ads@heimshtut.com.");
+          pdfInp.value = "";
+          render();
+          return;
+        }
+        setPdfErr("");
+        selectedPdf = file;
+        if (dropEl) dropEl.classList.add("has-file");
+        if (pillEl) { pillEl.textContent = "\u2713 " + file.name + " (" + fmtBytes(file.size) + ")"; pillEl.hidden = false; }
+        render();
+      };
+      pdfInp.addEventListener("change", handlePdfPick);
+      if (dropEl) {
+        ["dragenter", "dragover"].forEach(function (ev) { dropEl.addEventListener(ev, function () { dropEl.classList.add("is-drag"); }); });
+        ["dragleave", "drop"].forEach(function (ev) { dropEl.addEventListener(ev, function () { dropEl.classList.remove("is-drag"); }); });
+      }
+    }
     if (f.elements.photo) f.elements.photo.addEventListener("change", function () {
       if (photoURL) URL.revokeObjectURL(photoURL); var file = this.files && this.files[0];
       photoURL = file && /^image\//.test(file.type) ? URL.createObjectURL(file) : ""; render();
@@ -184,6 +239,15 @@
     render();
 
     function collectListing() {
+      if (kind === "invitation") {
+        return {
+          pdfFilename: selectedPdf ? selectedPdf.name : "",
+          pdfSizeBytes: selectedPdf ? selectedPdf.size : 0,
+          name: val(f, "name"),
+          phone: val(f, "phone"),
+          email: val(f, "email")
+        };
+      }
       if (kind === "rental") {
         var ts = f.elements.type, to = ts && ts.options[ts.selectedIndex];
         var rs = f.elements.rooms, ro = rs && rs.options[rs.selectedIndex];
@@ -286,16 +350,18 @@
     }
 
     function renderReceipt(res, listingSnapshot, previewHtml) {
-      var isRental = kind === "rental";
+      var isRental = kind === "rental", isInvitation = kind === "invitation";
+      var targetEmail = isRental ? RENTALS : isInvitation ? ADS : LISTINGS;
       var nextBill = res.recurring && res.recurring.nextChargeDate ? res.recurring.nextChargeDate : "";
       var subj = K.title + " Paid — " + res.listingRef;
       var receiptText = [
         "HEIMSHTUT PAYMENT RECEIPT",
-        "Listing Ref: " + res.listingRef,
+        "Reference #: " + res.listingRef,
         "Sola Confirmation #: " + (res.solaRefNum || "—"),
-        "Type: " + (isRental ? "Rental Listing ($45/month recurring)" : "Classified Ad (" + (res.planLabel || "1 week") + " — " + (res.amountFormatted || money(res.amount)) + " one-time)"),
+        "Type: " + (isRental ? "Rental Listing ($45/month recurring)" : isInvitation ? "Wedding Invitation ($100 special)" : "Classified Ad (" + (res.planLabel || "1 week") + " — " + (res.amountFormatted || money(res.amount)) + " one-time)"),
         "Amount Charged Today: " + (res.amountFormatted || money(res.amount)),
         res.maskedCard ? "Card: " + [res.cardType, res.maskedCard].filter(Boolean).join(" ") : "",
+        isInvitation && res.pdfUrl ? "Invitation PDF Download: " + res.pdfUrl : "",
         isRental && nextBill ? "Next Monthly Charge: " + nextBill + " ($45.00/mo until cancelled)" : "",
         "",
         plainText(kind, f)
@@ -311,7 +377,7 @@
       }
 
       var h = '<div class="pay-done">' +
-        '<div class="pay-done-head"><span class="pay-check" aria-hidden="true">&#10003;</span><div><p class="eyebrow">Payment confirmed</p><h3>Thank you! Your ' + (isRental ? "rental listing" : "classified ad") + ' is submitted.</h3></div></div>' +
+        '<div class="pay-done-head"><span class="pay-check" aria-hidden="true">&#10003;</span><div><p class="eyebrow">Payment confirmed</p><h3>Thank you! Your ' + (isRental ? "rental listing" : isInvitation ? "wedding invitation PDF" : "classified ad") + ' is submitted.</h3></div></div>' +
         '<dl class="pay-meta">' +
           '<div><dt>Reference #</dt><dd><b>' + esc(res.listingRef) + '</b></dd></div>' +
           '<div><dt>Sola Confirmation #</dt><dd><b>' + esc(res.solaRefNum || "—") + '</b></dd></div>' +
@@ -320,14 +386,16 @@
         '</dl>' +
         recurNote +
         (res.customerReceiptSent ? '<p class="note">A payment receipt has also been emailed to <b>' + esc(listingSnapshot.email) + '</b>.</p>' : '') +
+        (isInvitation && res.pdfUrl ? '<p class="pay-note-ok"><b>Invitation PDF received!</b> Your file <b>' + esc(res.pdfFilename || "invitation.pdf") + '</b> is saved with your order. Click <b>Email copy to ' + esc(ADS) + '</b> below to also alert the ads desk directly (link included).</p>' : '') +
         (isRental && photoURL ? '<p class="note"><b>Sending your rental photo:</b> Click “Email copy to ' + esc(RENTALS) + '” below and attach your photo with Reference # <b>' + esc(res.listingRef) + '</b>.</p>' : '') +
-        '<div class="lp lp-final ' + (isRental ? "lp-rental" : "lp-classified") + '">' + previewHtml + '</div>' +
+        '<div class="lp lp-final ' + (isRental ? "lp-rental" : isInvitation ? "lp-invitation" : "lp-classified") + '">' + previewHtml + '</div>' +
         '<div class="pay-acts">' +
-          '<a class="btn" href="' + esc(mailto(isRental ? RENTALS : LISTINGS, subj, receiptText)) + '">Email copy to ' + esc(isRental ? RENTALS : LISTINGS) + '</a>' +
+          '<a class="btn" href="' + esc(mailto(targetEmail, subj, receiptText)) + '">Email copy to ' + esc(targetEmail) + '</a>' +
+          (isInvitation && res.pdfUrl ? '<a class="btn btn-outline" href="' + esc(res.pdfUrl) + '" target="_blank" rel="noopener">View uploaded PDF</a>' : '') +
           '<button type="button" class="btn btn-outline" data-copy-receipt>Copy receipt</button>' +
           '<button type="button" class="btn btn-outline" data-print-receipt>Print receipt</button>' +
         '</div>' +
-        '<p><a class="linkbtn" href="' + esc(location.pathname) + '">Submit another ' + (isRental ? "rental" : "classified") + '</a></p>' +
+        '<p><a class="linkbtn" href="' + esc(location.pathname) + '">Submit another ' + (isRental ? "rental" : isInvitation ? "invitation" : "classified") + '</a></p>' +
       '</div>';
 
       step2.innerHTML = h;
@@ -348,13 +416,14 @@
     }
 
     function showSolaCheckout(price, ifKey, endpoint) {
-      var isRental = kind === "rental";
+      var isRental = kind === "rental", isInvitation = kind === "invitation";
       var ver = (C.solaIfieldsVersion || "3.5.2607.1401").trim();
       var iframeSrc = "https://cdn.cardknox.com/ifields/" + encodeURIComponent(ver) + "/ifield.htm";
-      var cPlans = isRental ? [] : getClassifiedPlans();
+      var cPlans = (isRental || isInvitation) ? [] : getClassifiedPlans();
       var selectedPlan = cPlans[0] || { id: "1w", weeks: 1, label: "1 week", price: price };
       function currentBtnLabel() {
         if (isRental) return "Pay " + money(price) + "/mo & Submit Rental";
+        if (isInvitation) return "Pay " + money(price) + " & Submit Invitation";
         return "Pay " + money(selectedPlan.price) + " & Submit Ad (" + selectedPlan.label + ")";
       }
       var btnLabel = currentBtnLabel();
@@ -364,6 +433,11 @@
           ? '<div class="pay-price-box">' +
               '<p class="pay-price price-tag">' + (priceHTML(kind) || esc(money(price)) + esc(K.per)) + '</p>' +
               '<p class="cancel-line">' + cancelHTML() + '</p>' +
+            '</div>'
+          : isInvitation
+          ? '<div class="pay-price-box">' +
+              '<p class="pay-price price-tag">' + (priceHTML(kind) || esc(money(price))) + '</p>' +
+              '<p class="pay-subnote">One-time charge · Printed in Heimshtut · Delivered to ads@heimshtut.com</p>' +
             '</div>'
           : '<div class="plan-picker" role="radiogroup" aria-label="Choose how many weeks">' +
               '<p class="plan-title">Choose duration</p>' +
@@ -382,8 +456,8 @@
         var h = '<div class="pay-grid">' +
           '<div class="pay-summary">' +
             '<p class="eyebrow">Step 2 of 2 · Review &amp; payment</p>' +
-            '<h3>' + (isRental ? "Review your rental" : "Review your classified") + '</h3>' +
-            '<div class="lp lp-final ' + (isRental ? "lp-rental" : "lp-classified") + '" data-pay-preview></div>' +
+            '<h3>' + (isRental ? "Review your rental" : isInvitation ? "Review your invitation" : "Review your classified") + '</h3>' +
+            '<div class="lp lp-final ' + (isRental ? "lp-rental" : isInvitation ? "lp-invitation" : "lp-classified") + '" data-pay-preview></div>' +
             priceBoxHTML +
             '<p><button type="button" class="linkbtn" data-back>&#8592; Edit listing details</button></p>' +
           '</div>' +
@@ -451,7 +525,7 @@
           spinEl.hidden = !busy;
           submitTxt.textContent = busy ? "Processing payment…" : currentBtnLabel();
         }
-        if (!isRental) {
+        if (!isRental && !isInvitation) {
           $$('input[name="classifiedPlan"]', step2).forEach(function (rad) {
             rad.addEventListener("change", function () {
               var found = cPlans.filter(function (p) { return p.id === rad.value; })[0];
@@ -547,21 +621,36 @@
               }
               var listingSnapshot = collectListing();
               var previewHtml = prev.innerHTML;
-              fetch(endpoint, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  kind: kind,
-                  classifiedPlan: isRental ? undefined : selectedPlan.id,
-                  cardToken: cardTok,
-                  cvvToken: cvvTok,
-                  exp: expDigits,
-                  cardName: cardName,
-                  zip: zip,
-                  recurringConsent: isRental ? true : false,
-                  listing: listingSnapshot
-                })
-              })
+              var reqPayload = {
+                kind: kind,
+                classifiedPlan: (isRental || isInvitation) ? undefined : selectedPlan.id,
+                cardToken: cardTok,
+                cvvToken: cvvTok,
+                exp: expDigits,
+                cardName: cardName,
+                zip: zip,
+                recurringConsent: isRental ? true : false,
+                listing: listingSnapshot
+              };
+              var fetchOpts;
+              if (isInvitation) {
+                if (!selectedPdf) {
+                  setBusy(false);
+                  setErr("Please go back and upload your wedding invitation PDF.");
+                  return;
+                }
+                var fd = new FormData();
+                fd.append("payload", JSON.stringify(reqPayload));
+                fd.append("pdf", selectedPdf, selectedPdf.name);
+                fetchOpts = { method: "POST", body: fd };
+              } else {
+                fetchOpts = {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(reqPayload)
+                };
+              }
+              fetch(endpoint, fetchOpts)
               .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Unexpected server response." }; }); })
               .then(function (res) {
                 setBusy(false);

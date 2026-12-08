@@ -467,3 +467,24 @@ section[id]{scroll-margin-top:104px}
 .plan-left small{font-size:.82rem;color:var(--mut)}
 .plan-badge{font-style:normal;font-family:Mont,sans-serif;font-size:.72rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;background:#e3f1e6;color:#1f5130;padding:2px 8px;border-radius:999px}
 .plan-price{font-family:Mont,sans-serif;font-size:1.12rem;font-weight:800;color:var(--p);flex:0 0 auto}
+
+/* Wedding Invitations page (Dec 8 2026) */
+.page-yi{font-family:HeimTol,Inter,system-ui,sans-serif;font-size:1.35rem;color:var(--p);margin:-.15em 0 .55em;font-weight:700}
+.pdf-drop{position:relative;display:grid;gap:6px;place-items:center;text-align:center;border:2px dashed var(--line);border-radius:14px;padding:24px 16px;background:var(--cream,#fbf8f5);cursor:pointer;transition:border-color .15s,background .15s}
+.pdf-drop:hover,.pdf-drop.is-drag{border-color:var(--p);background:#fdf3f5}
+.pdf-drop.has-file{border-style:solid;border-color:var(--p);background:#fff}
+.pdf-drop input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.pdf-drop-icon{width:42px;height:42px;border-radius:12px;background:var(--p);color:#fff;display:grid;place-items:center;font-family:Mont,sans-serif;font-weight:800;font-size:.82rem;letter-spacing:.04em}
+.pdf-drop-title{font-family:Mont,sans-serif;font-weight:700;font-size:1rem;color:var(--ink)}
+.pdf-drop-sub{font-size:.88rem;color:var(--mut);max-width:34ch;line-height:1.4}
+.pdf-file-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:#eef7f0;color:#1b6a35;font-weight:700;font-size:.88rem;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pdf-err{color:#b42318;font-size:.88rem;font-weight:600;margin-top:4px}
+.lp-invitation{border:2px solid var(--p);border-radius:12px;box-shadow:0 10px 26px rgba(35,28,31,.10);max-width:440px}
+.lp-inv-head{display:flex;justify-content:space-between;gap:10px;align-items:baseline;background:var(--p);color:#fff;margin:-18px -20px 14px!important;padding:10px 16px;font-family:Mont,sans-serif;font-weight:700;font-size:.88rem}
+.lp-inv-head [lang=yi]{font-size:1.15rem;font-weight:400}
+.lp-inv-file{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:#faf7f4;border:1px solid var(--line);margin-bottom:10px}
+.lp-inv-badge{flex:0 0 auto;background:var(--p);color:#fff;font-family:Mont,sans-serif;font-weight:800;font-size:.75rem;padding:6px 9px;border-radius:7px;letter-spacing:.04em}
+.lp-inv-meta{min-width:0;display:grid;gap:2px}
+.lp-inv-name{font-weight:700;font-size:.95rem;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lp-inv-size{font-size:.82rem;color:var(--mut)}
+.lp-inv-ready{font-size:.86rem;color:#1b6a35;font-weight:600}

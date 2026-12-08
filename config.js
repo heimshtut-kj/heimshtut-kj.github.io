@@ -34,7 +34,9 @@ window.HEIMSHTUT_CONFIG = {
       { id: "2w", weeks: 2, label: "2 weeks", price: 25, note: "Save $5", badge: "Save $5" },
       { id: "4w", weeks: 4, label: "4 weeks", price: 45, note: "Save $15", badge: "Best value" }
     ],
-    rentalMonthly: 45        // one rental listing, per month (charged monthly until cancelled)
+    rentalMonthly: 45,       // one rental listing, per month (charged monthly until cancelled)
+    invitation: 100,         // wedding invitation special price
+    invitationRegular: 150   // regular wedding invitation price, shown crossed out
   },
 
   /* 4) WEBSITE CHAT (tawk.to, free) — from the Heimshtut property's widget code
