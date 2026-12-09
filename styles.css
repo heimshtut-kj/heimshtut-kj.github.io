@@ -488,3 +488,32 @@ section[id]{scroll-margin-top:104px}
 .lp-inv-name{font-weight:700;font-size:.95rem;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lp-inv-size{font-size:.82rem;color:var(--mut)}
 .lp-inv-ready{font-size:.86rem;color:#1b6a35;font-weight:600}
+
+/* Print-only clean payment receipt */
+#heim-print-receipt{display:none}
+@media print{
+  @page{size:letter;margin:.6in}
+  html,body{background:#fff!important;color:#1a1618!important;margin:0!important;padding:0!important}
+  body.has-print-receipt>*:not(#heim-print-receipt){display:none!important}
+  body.has-print-receipt #heim-print-receipt{display:block!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;max-width:680px;margin:0 auto;color:#1a1618;line-height:1.45}
+  #heim-print-receipt .pr-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #531d32;padding-bottom:14px;margin-bottom:18px}
+  #heim-print-receipt .pr-brand{font-size:22px;font-weight:800;letter-spacing:.04em;color:#531d32}
+  #heim-print-receipt .pr-sub{font-size:12px;color:#5b5356;margin-top:3px}
+  #heim-print-receipt .pr-right{text-align:right}
+  #heim-print-receipt .pr-title{font-size:16px;font-weight:800;letter-spacing:.06em;color:#1a1618}
+  #heim-print-receipt .pr-date{font-size:12px;color:#5b5356;margin:2px 0 6px}
+  #heim-print-receipt .pr-badge{display:inline-block;padding:2px 10px;border:1.5px solid #1b6a35;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.08em;color:#1b6a35}
+  #heim-print-receipt .pr-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;background:#faf7f4;border:1px solid #dfd7cf;border-radius:8px;padding:14px 16px;margin-bottom:18px}
+  #heim-print-receipt .pr-grid div{display:grid;gap:2px}
+  #heim-print-receipt .pr-grid span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6c6266;font-weight:700}
+  #heim-print-receipt .pr-grid b{font-size:13px;color:#1a1618;word-break:break-word}
+  #heim-print-receipt .pr-table{width:100%;border-collapse:collapse;margin-bottom:16px}
+  #heim-print-receipt .pr-table th,#heim-print-receipt .pr-table td{padding:10px 8px;border-bottom:1px solid #dfd7cf;text-align:left;font-size:14px}
+  #heim-print-receipt .pr-table thead th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6c6266;border-bottom:1.5px solid #531d32}
+  #heim-print-receipt .pr-table tfoot th{border-top:1.5px solid #1a1618;border-bottom:0;font-size:15px;padding-top:12px}
+  #heim-print-receipt .pr-num{text-align:right!important;white-space:nowrap}
+  #heim-print-receipt .pr-details{width:100%;border-collapse:collapse;margin-bottom:20px;font-size:13px}
+  #heim-print-receipt .pr-details th{width:150px;text-align:left;vertical-align:top;padding:6px 10px 6px 0;color:#6c6266;font-weight:700}
+  #heim-print-receipt .pr-details td{padding:6px 0;color:#1a1618;white-space:pre-wrap}
+  #heim-print-receipt .pr-foot{border-top:1px solid #dfd7cf;padding-top:12px;font-size:12px;color:#5b5356;text-align:center}
+}

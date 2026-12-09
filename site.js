@@ -353,15 +353,24 @@
       var isRental = kind === "rental", isInvitation = kind === "invitation";
       var targetEmail = isRental ? RENTALS : isInvitation ? ADS : LISTINGS;
       var nextBill = res.recurring && res.recurring.nextChargeDate ? res.recurring.nextChargeDate : "";
-      var subj = K.title + " Paid — " + res.listingRef;
+      var paidAmt = res.amountFormatted || money(res.amount);
+      var cardStr = res.maskedCard ? [res.cardType, res.maskedCard].filter(Boolean).join(" ") : "Card";
+      var nowStr = new Date().toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+      var serviceLabel = isRental
+        ? "Rental Listing ($45/mo recurring)"
+        : isInvitation
+          ? "Wedding Invitation Ad ($100 Special)"
+          : "Classified Ad (" + (res.planLabel || "1 week") + ")";
+
       var receiptText = [
         "HEIMSHTUT PAYMENT RECEIPT",
+        "Date: " + nowStr,
         "Reference #: " + res.listingRef,
         "Sola Confirmation #: " + (res.solaRefNum || "—"),
-        "Type: " + (isRental ? "Rental Listing ($45/month recurring)" : isInvitation ? "Wedding Invitation ($100 special)" : "Classified Ad (" + (res.planLabel || "1 week") + " — " + (res.amountFormatted || money(res.amount)) + " one-time)"),
-        "Amount Charged Today: " + (res.amountFormatted || money(res.amount)),
-        res.maskedCard ? "Card: " + [res.cardType, res.maskedCard].filter(Boolean).join(" ") : "",
-        isInvitation && res.pdfUrl ? "Invitation PDF Download: " + res.pdfUrl : "",
+        "Service: " + serviceLabel,
+        "Amount Paid Today: " + paidAmt,
+        res.maskedCard ? "Payment Method: " + cardStr : "",
+        isInvitation && res.pdfFilename ? "Uploaded PDF: " + res.pdfFilename : "",
         isRental && nextBill ? "Next Monthly Charge: " + nextBill + " ($45.00/mo until cancelled)" : "",
         "",
         plainText(kind, f)
@@ -381,19 +390,17 @@
         '<dl class="pay-meta">' +
           '<div><dt>Reference #</dt><dd><b>' + esc(res.listingRef) + '</b></dd></div>' +
           '<div><dt>Sola Confirmation #</dt><dd><b>' + esc(res.solaRefNum || "—") + '</b></dd></div>' +
-          '<div><dt>Amount Paid</dt><dd><b>' + esc(res.amountFormatted || money(res.amount)) + (isRental ? " / mo" : (res.planLabel ? " (" + esc(res.planLabel) + ")" : "")) + '</b></dd></div>' +
-          (res.maskedCard ? '<div><dt>Card</dt><dd>' + esc([res.cardType, res.maskedCard].filter(Boolean).join(" ")) + '</dd></div>' : '') +
+          '<div><dt>Amount Paid</dt><dd><b>' + esc(paidAmt) + (isRental ? " / mo" : (res.planLabel ? " (" + esc(res.planLabel) + ")" : "")) + '</b></dd></div>' +
+          (res.maskedCard ? '<div><dt>Card</dt><dd>' + esc(cardStr) + '</dd></div>' : '') +
         '</dl>' +
         recurNote +
         (res.customerReceiptSent ? '<p class="note">A payment receipt has also been emailed to <b>' + esc(listingSnapshot.email) + '</b>.</p>' : '') +
-        (isInvitation && res.pdfUrl ? '<p class="pay-note-ok"><b>Invitation PDF received!</b> Your file <b>' + esc(res.pdfFilename || "invitation.pdf") + '</b> is saved with your order. Click <b>Email copy to ' + esc(ADS) + '</b> below to also alert the ads desk directly (link included).</p>' : '') +
-        (isRental && photoURL ? '<p class="note"><b>Sending your rental photo:</b> Click “Email copy to ' + esc(RENTALS) + '” below and attach your photo with Reference # <b>' + esc(res.listingRef) + '</b>.</p>' : '') +
+        (isInvitation && res.pdfUrl ? '<p class="pay-note-ok"><b>Invitation PDF received!</b> Your file <b>' + esc(res.pdfFilename || "invitation.pdf") + '</b> has been sent to our ads desk with your order.</p>' : '') +
         '<div class="lp lp-final ' + (isRental ? "lp-rental" : isInvitation ? "lp-invitation" : "lp-classified") + '">' + previewHtml + '</div>' +
         '<div class="pay-acts">' +
-          '<a class="btn" href="' + esc(mailto(targetEmail, subj, receiptText)) + '">Email copy to ' + esc(targetEmail) + '</a>' +
-          (isInvitation && res.pdfUrl ? '<a class="btn btn-outline" href="' + esc(res.pdfUrl) + '" target="_blank" rel="noopener">View uploaded PDF</a>' : '') +
+          (isInvitation && res.pdfUrl ? '<a class="btn" href="' + esc(res.pdfUrl) + '" target="_blank" rel="noopener">View uploaded PDF</a>' : '') +
+          '<button type="button" class="btn' + (isInvitation && res.pdfUrl ? ' btn-outline' : '') + '" data-print-receipt>Print receipt</button>' +
           '<button type="button" class="btn btn-outline" data-copy-receipt>Copy receipt</button>' +
-          '<button type="button" class="btn btn-outline" data-print-receipt>Print receipt</button>' +
         '</div>' +
         '<p><a class="linkbtn" href="' + esc(location.pathname) + '">Submit another ' + (isRental ? "rental" : isInvitation ? "invitation" : "classified") + '</a></p>' +
       '</div>';
@@ -401,6 +408,52 @@
       step2.innerHTML = h;
       ifieldsMounted = false;
       ifieldsReady = false;
+
+      // Build clean dedicated print-only receipt (used by Print receipt & Ctrl/Cmd+P)
+      var oldPr = d.getElementById("heim-print-receipt");
+      if (oldPr && oldPr.parentNode) oldPr.parentNode.removeChild(oldPr);
+      var detailsRows = "";
+      if (isInvitation) {
+        detailsRows =
+          '<tr><th>Uploaded File</th><td>' + esc(res.pdfFilename || listingSnapshot.pdfFilename || "Invitation.pdf") +
+          (listingSnapshot.pdfSizeBytes ? " (" + esc(fmtBytes(listingSnapshot.pdfSizeBytes)) + ")" : "") + '</td></tr>';
+      } else if (isRental) {
+        detailsRows =
+          '<tr><th>Property</th><td>' + esc([listingSnapshot.typeLabel, listingSnapshot.roomsLabel, listingSnapshot.area].filter(Boolean).join(" · ")) +
+          (listingSnapshot.rent ? " · " + esc(money(listingSnapshot.rent)) + "/mo" : "") + '</td></tr>' +
+          (listingSnapshot.description ? '<tr><th>Details</th><td>' + esc(listingSnapshot.description) + '</td></tr>' : '') +
+          (nextBill ? '<tr><th>Billing Schedule</th><td>$45.00/month starting ' + esc(nextBill) + ' (until cancelled)</td></tr>' : '');
+      } else {
+        detailsRows =
+          '<tr><th>Category</th><td>' + esc(listingSnapshot.categoryLabel || listingSnapshot.category || "Classified") + '</td></tr>' +
+          (listingSnapshot.text ? '<tr><th>Ad Copy</th><td>' + esc(listingSnapshot.text) + '</td></tr>' : '');
+      }
+      var prEl = d.createElement("section");
+      prEl.id = "heim-print-receipt";
+      prEl.setAttribute("aria-label", "Payment receipt");
+      prEl.innerHTML =
+        '<div class="pr-head">' +
+          '<div><div class="pr-brand">HEIMSHTUT</div><div class="pr-sub">Kiryas Joel Weekly · 845-414-8007 · www.heimshtut.com</div></div>' +
+          '<div class="pr-right"><div class="pr-title">PAYMENT RECEIPT</div><div class="pr-date">' + esc(nowStr) + '</div><span class="pr-badge">PAID</span></div>' +
+        '</div>' +
+        '<div class="pr-grid">' +
+          '<div><span>Reference #</span><b>' + esc(res.listingRef) + '</b></div>' +
+          '<div><span>Confirmation #</span><b>' + esc(res.solaRefNum || "—") + '</b></div>' +
+          '<div><span>Customer</span><b>' + esc(listingSnapshot.name || "—") + '</b></div>' +
+          '<div><span>Contact</span><b>' + esc([listingSnapshot.phone, listingSnapshot.email].filter(Boolean).join(" · ") || "—") + '</b></div>' +
+          '<div><span>Payment Method</span><b>' + esc(cardStr) + '</b></div>' +
+          '<div><span>Status</span><b>Paid &amp; Submitted</b></div>' +
+        '</div>' +
+        '<table class="pr-table">' +
+          '<thead><tr><th>Description</th><th class="pr-num">Amount</th></tr></thead>' +
+          '<tbody><tr><td>' + esc(serviceLabel) + '</td><td class="pr-num">' + esc(paidAmt) + '</td></tr></tbody>' +
+          '<tfoot><tr><th>Total Charged Today</th><th class="pr-num">' + esc(paidAmt) + '</th></tr></tfoot>' +
+        '</table>' +
+        '<table class="pr-details"><tbody>' + detailsRows + '</tbody></table>' +
+        '<p class="pr-foot">Thank you for advertising with Heimshtut! Questions or changes: <b>' + esc(targetEmail) + '</b> · <b>' + esc(PHONE) + '</b>.</p>';
+      d.body.appendChild(prEl);
+      d.body.classList.add("has-print-receipt");
+
       var cpBtn = $("[data-copy-receipt]", step2);
       if (cpBtn) cpBtn.onclick = function () {
         if (navigator.clipboard && navigator.clipboard.writeText) {
