@@ -530,18 +530,18 @@
               '<div class="row2">' +
                 '<label class="fld"><span>Expiration <em>(MM / YY)</em></span>' +
                   '<input type="text" name="exp" required inputmode="numeric" autocomplete="cc-exp" placeholder="MM / YY" maxlength="7"></label>' +
-                '<div class="fld"><span>CVV</span>' +
+                '<div class="fld"><span>CVV <em>(optional)</em></span>' +
                   '<div class="ifield-box" data-ifield-wrap="cvv">' +
-                    '<iframe class="ifield-frame" data-ifields-id="cvv" data-ifields-placeholder="123" src="' + esc(iframeSrc) + '" title="Security code (CVV)" frameborder="0" scrolling="no"></iframe>' +
+                    '<iframe class="ifield-frame" data-ifields-id="cvv" data-ifields-placeholder="123" src="' + esc(iframeSrc) + '" title="Security code (CVV, optional)" frameborder="0" scrolling="no"></iframe>' +
                   '</div>' +
                   '<input type="hidden" name="xCVV" data-ifields-id="cvv-token">' +
                 '</div>' +
               '</div>' +
               '<div class="row2">' +
-                '<label class="fld"><span>Name on card</span>' +
-                  '<input type="text" name="cardName" required maxlength="100" autocomplete="cc-name" placeholder="Full name on card"></label>' +
-                '<label class="fld"><span>Billing ZIP code</span>' +
-                  '<input type="text" name="zip" required inputmode="numeric" autocomplete="postal-code" maxlength="12" placeholder="10950"></label>' +
+                '<label class="fld"><span>Name on card <em>(optional)</em></span>' +
+                  '<input type="text" name="cardName" maxlength="100" autocomplete="cc-name" placeholder="Full name on card"></label>' +
+                '<label class="fld"><span>Billing ZIP code <em>(optional)</em></span>' +
+                  '<input type="text" name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="12" placeholder="10950"></label>' +
               '</div>' +
               (isRental
                 ? '<label class="consent-box"><input type="checkbox" name="recurringConsent" required><span><b>I authorize Heimshtut to charge ' + esc(money(price)) + '/month until I cancel.</b><small>Charged ' + esc(money(price)) + ' today, then ' + esc(money(price)) + ' monthly starting next month. Cancel anytime by calling ' + esc(PHONE) + ' or emailing ' + esc(RENTALS) + '.</small></span></label>'
@@ -641,15 +641,15 @@
             return;
           }
           var cardName = (solaForm.elements.cardName.value || "").trim();
-          if (cardName.length < 2) {
-            setErr("Please enter the name on the card.");
-            solaForm.elements.cardName.focus();
+          var zip = (solaForm.elements.zip.value || "").trim();
+          if (zip && zip.length < 3) {
+            setErr("Please enter a valid billing ZIP code or leave it blank.");
+            solaForm.elements.zip.focus();
             return;
           }
-          var zip = (solaForm.elements.zip.value || "").trim();
-          if (zip.length < 3) {
-            setErr("Please enter your billing ZIP code.");
-            solaForm.elements.zip.focus();
+          var hasCvv = lastCardState.cvvLen > 0;
+          if (hasCvv && !lastCardState.cvvValid) {
+            setErr("Please enter a valid CVV or leave it blank.");
             return;
           }
           if (isRental && (!solaForm.elements.recurringConsent || !solaForm.elements.recurringConsent.checked)) {
@@ -662,14 +662,25 @@
             return;
           }
 
+          var cvvFrame = $("[data-ifields-id='cvv']", solaForm);
+          if (!hasCvv && cvvFrame) {
+            cvvFrame.setAttribute("data-ifields-id", "cvv-optional");
+          }
+          function restoreCvvFrame() {
+            if (cvvFrame && cvvFrame.getAttribute("data-ifields-id") !== "cvv") {
+              cvvFrame.setAttribute("data-ifields-id", "cvv");
+            }
+          }
+
           setBusy(true);
           window.getTokens(
             function () {
+              restoreCvvFrame();
               var cardTok = ($("[data-ifields-id='card-number-token']", solaForm) || {}).value || "";
-              var cvvTok = ($("[data-ifields-id='cvv-token']", solaForm) || {}).value || "";
-              if (!cardTok || !cvvTok) {
+              var cvvTok = hasCvv ? (($("[data-ifields-id='cvv-token']", solaForm) || {}).value || "") : "";
+              if (!cardTok || (hasCvv && !cvvTok)) {
                 setBusy(false);
-                setErr((ifErrLabel && ifErrLabel.textContent.trim()) || "Please enter a valid card number and CVV.");
+                setErr((ifErrLabel && ifErrLabel.textContent.trim()) || (hasCvv ? "Please enter a valid card number and CVV." : "Please enter a valid card number."));
                 return;
               }
               var listingSnapshot = collectListing();
@@ -719,8 +730,9 @@
               });
             },
             function () {
+              restoreCvvFrame();
               setBusy(false);
-              var msg = (ifErrLabel && ifErrLabel.textContent.trim()) || "Please check your card number and CVV security code.";
+              var msg = (ifErrLabel && ifErrLabel.textContent.trim()) || (hasCvv ? "Please check your card number and CVV security code." : "Please check your card number.");
               setErr(msg);
             },
             30000
