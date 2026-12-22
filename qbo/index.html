@@ -25,7 +25,7 @@
   .fld label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 5px; color: #3d2c32; }
   .fld input { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid #d5c6cb; border-radius: 9px; font-size: 0.96rem; background: #fff; color: #222; }
   .fld input:focus { outline: 2px solid #681e3a; border-color: #681e3a; }
-  .btn-main { background: #681e3a; color: #fff; border: 0; border-radius: 10px; padding: 12px 20px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+  .btn-main { background: #681e3a; color: #fff; border: 0; border-radius: 10px; padding: 13px 22px; font-size: 1.02rem; font-weight: 600; cursor: pointer; }
   .btn-main:disabled { opacity: 0.55; cursor: not-allowed; }
   .btn-sm { background: #681e3a; color: #fff; border: 0; border-radius: 7px; padding: 7px 12px; font-size: 0.84rem; font-weight: 600; cursor: pointer; }
   .btn-ghost-sm { background: transparent; color: #681e3a; border: 1px solid rgba(104,30,58,0.35); border-radius: 8px; padding: 8px 14px; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
@@ -34,6 +34,7 @@
   .msg.ok { background: #e6f6ec; color: #136f38; border: 1px solid #b8e3c7; }
   .msg.err { background: #fdecec; color: #9c1d1d; border: 1px solid #f4c2c2; }
   .meta-line { font-size: 0.88rem; color: #5b484e; margin-top: 10px; line-height: 1.5; }
+  .link-btn { background: none; border: 0; padding: 0; color: #681e3a; text-decoration: underline; cursor: pointer; font-size: 0.88rem; margin-top: 12px; display: inline-block; }
 </style>
 </head>
 <body>
@@ -64,11 +65,19 @@
     <button type="button" id="saveKeyBtn" class="btn-main">Continue</button>
   </div>
 
+  <div class="qbo-card" id="quickConnectCard" style="display:none;">
+    <h2 style="margin:0 0 8px; font-size:1.2rem; color:#681e3a;">Ready to Connect</h2>
+    <p class="qbo-sub">Your Intuit app keys are already loaded. Tap the button below to sign in to QuickBooks and click “Connect”:</p>
+    <button type="button" id="quickConnectBtn" class="btn-main">Connect QuickBooks Online</button>
+    <div id="quickMsg" class="msg"></div>
+    <div><button type="button" id="showManualBtn" class="link-btn">Enter different Client ID / Secret</button></div>
+  </div>
+
   <div class="qbo-card" id="setupCard" style="display:none;">
     <h2 style="margin:0 0 10px; font-size:1.15rem; color:#681e3a;">Connect in 3 Quick Steps</h2>
     <ol class="steps">
-      <li>Go to <strong>developer.intuit.com</strong>, sign in, and create an app (select <strong>QuickBooks Online Accounting</strong>). If App Settings asks for a Privacy Policy or EULA link to unlock Production keys, enter <strong>https://www.heimshtut.com/</strong>.</li>
-      <li>Under <strong>Keys &amp; credentials &rarr; Production</strong>, add this exact <strong>Redirect URI</strong>:
+      <li>Go to <strong>developer.intuit.com</strong>, sign in, and create an app (select <strong>QuickBooks Online Accounting</strong>).</li>
+      <li>Under <strong>Settings &rarr; Redirect URIs</strong>, add this exact URL:
         <div class="uri-row">
           <span class="uri-code" id="redirText">https://www.heimshtut.com/qbo/</span>
           <button type="button" class="btn-sm" id="copyUriBtn">Copy URI</button>
@@ -98,24 +107,30 @@
   const REDIRECT_URI = "https://www.heimshtut.com/qbo/";
   const params = new URLSearchParams(window.location.search);
 
-  let setupKey = params.get("k") || sessionStorage.getItem("heimshtut_qbo_k") || "";
+  let setupKey = params.get("k") || localStorage.getItem("heimshtut_qbo_k") || sessionStorage.getItem("heimshtut_qbo_k") || "";
   if (params.has("k")) {
+    localStorage.setItem("heimshtut_qbo_k", setupKey);
     sessionStorage.setItem("heimshtut_qbo_k", setupKey);
     params.delete("k");
     const cleanQ = params.toString();
     history.replaceState({}, "", window.location.pathname + (cleanQ ? "?" + cleanQ : ""));
+  } else if (setupKey) {
+    localStorage.setItem("heimshtut_qbo_k", setupKey);
+    sessionStorage.setItem("heimshtut_qbo_k", setupKey);
   }
 
   const badgeEl = document.getElementById("statusBadge");
   const metaEl = document.getElementById("statusMeta");
   const keyCard = document.getElementById("keyCard");
+  const quickCard = document.getElementById("quickConnectCard");
   const setupCard = document.getElementById("setupCard");
   const connActions = document.getElementById("connectedActions");
   const formMsg = document.getElementById("formMsg");
+  const quickMsg = document.getElementById("quickMsg");
 
-  function showMsg(text, kind) {
-    formMsg.textContent = text;
-    formMsg.className = "msg show " + kind;
+  function showMsg(el, text, kind) {
+    el.textContent = text;
+    el.className = "msg show " + kind;
   }
 
   document.getElementById("copyUriBtn").addEventListener("click", async () => {
@@ -130,8 +145,14 @@
     const val = document.getElementById("setupKeyInput").value.trim();
     if (!val) return;
     setupKey = val;
+    localStorage.setItem("heimshtut_qbo_k", val);
     sessionStorage.setItem("heimshtut_qbo_k", val);
     boot();
+  });
+
+  document.getElementById("showManualBtn").addEventListener("click", () => {
+    quickCard.style.display = "none";
+    setupCard.style.display = "block";
   });
 
   document.getElementById("disconnectBtn").addEventListener("click", async () => {
@@ -143,40 +164,48 @@
     boot();
   });
 
-  document.getElementById("qboForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById("connectBtn");
+  async function startOAuth(payload, btn, msgEl) {
     btn.disabled = true;
-    btn.textContent = "Starting QuickBooks login…";
-    formMsg.className = "msg";
+    btn.textContent = "Opening QuickBooks login…";
+    msgEl.className = "msg";
     try {
       const res = await fetch(WORKER + "/api/qbo-init", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-QBO-Setup-Key": setupKey },
-        body: JSON.stringify({
-          clientId: document.getElementById("clientId").value.trim(),
-          clientSecret: document.getElementById("clientSecret").value.trim()
-        })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (!res.ok || !data.authUrl) {
-        showMsg(data.error || "Could not start QuickBooks connection.", "err");
+        showMsg(msgEl, data.error || "Could not start QuickBooks connection.", "err");
         btn.disabled = false;
         btn.textContent = "Connect QuickBooks Online";
         return;
       }
       window.location.href = data.authUrl;
     } catch (err) {
-      showMsg("Network error: " + err.message, "err");
+      showMsg(msgEl, "Network error: " + err.message, "err");
       btn.disabled = false;
       btn.textContent = "Connect QuickBooks Online";
     }
+  }
+
+  document.getElementById("quickConnectBtn").addEventListener("click", () => {
+    startOAuth({}, document.getElementById("quickConnectBtn"), quickMsg);
+  });
+
+  document.getElementById("qboForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    startOAuth({
+      clientId: document.getElementById("clientId").value.trim(),
+      clientSecret: document.getElementById("clientSecret").value.trim()
+    }, document.getElementById("connectBtn"), formMsg);
   });
 
   async function boot() {
     if (!setupKey) {
       badgeEl.innerHTML = '<span class="badge badge-wait">Setup key needed</span>';
       keyCard.style.display = "block";
+      quickCard.style.display = "none";
       setupCard.style.display = "none";
       return;
     }
@@ -187,8 +216,8 @@
     const state = params.get("state");
     const oauthErr = params.get("error");
     if (oauthErr) {
-      setupCard.style.display = "block";
-      showMsg("QuickBooks authorization was cancelled or returned an error: " + oauthErr, "err");
+      showMsg(quickMsg, "QuickBooks authorization was cancelled or returned an error: " + oauthErr, "err");
+      showMsg(formMsg, "QuickBooks authorization was cancelled or returned an error: " + oauthErr, "err");
       history.replaceState({}, "", window.location.pathname);
     } else if (code && realmId && state) {
       badgeEl.innerHTML = '<span class="badge badge-wait">Finishing QuickBooks connection…</span>';
@@ -201,12 +230,12 @@
         });
         const exData = await ex.json();
         if (!ex.ok || !exData.connected) {
-          setupCard.style.display = "block";
-          showMsg(exData.error || "Failed to finish QuickBooks OAuth exchange.", "err");
+          showMsg(quickMsg, exData.error || "Failed to finish QuickBooks OAuth exchange.", "err");
+          showMsg(formMsg, exData.error || "Failed to finish QuickBooks OAuth exchange.", "err");
         }
       } catch (err) {
-        setupCard.style.display = "block";
-        showMsg("Error finishing connection: " + err.message, "err");
+        showMsg(quickMsg, "Error finishing connection: " + err.message, "err");
+        showMsg(formMsg, "Error finishing connection: " + err.message, "err");
       }
     }
 
@@ -215,10 +244,12 @@
         headers: { "X-QBO-Setup-Key": setupKey }
       });
       if (res.status === 401) {
+        localStorage.removeItem("heimshtut_qbo_k");
         sessionStorage.removeItem("heimshtut_qbo_k");
         setupKey = "";
         badgeEl.innerHTML = '<span class="badge badge-err">Invalid setup code</span>';
         keyCard.style.display = "block";
+        quickCard.style.display = "none";
         setupCard.style.display = "none";
         return;
       }
@@ -231,12 +262,19 @@
         }
         metaEl.innerHTML = meta;
         connActions.style.display = "block";
+        quickCard.style.display = "none";
         setupCard.style.display = "none";
       } else {
-        badgeEl.innerHTML = '<span class="badge badge-wait">Not connected yet</span>';
-        metaEl.textContent = "Complete the 3 steps below once — after that, every website charge syncs automatically.";
+        badgeEl.innerHTML = '<span class="badge badge-wait">Ready to connect</span>';
+        metaEl.textContent = "One tap below opens QuickBooks so you can authorize Heimshtut.";
         connActions.style.display = "none";
-        setupCard.style.display = "block";
+        if (st.hasAppCreds) {
+          quickCard.style.display = "block";
+          setupCard.style.display = "none";
+        } else {
+          quickCard.style.display = "none";
+          setupCard.style.display = "block";
+        }
       }
     } catch (err) {
       badgeEl.innerHTML = '<span class="badge badge-err">Connection check failed</span>';
