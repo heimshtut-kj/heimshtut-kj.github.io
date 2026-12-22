@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Heimshtut — QuickBooks Online Sync Setup</title>
+<link rel="stylesheet" href="../styles.css?v=20261209">
+<link rel="icon" href="../img/favicon.png">
+<style>
+  body { background: #fbf8f4; color: #2b1a1f; }
+  .qbo-wrap { max-width: 680px; margin: 36px auto 72px; padding: 0 20px; }
+  .qbo-card { background: #fff; border: 1px solid rgba(104,30,58,0.14); border-radius: 14px; padding: 26px 24px; box-shadow: 0 8px 28px rgba(43,26,31,0.06); margin-bottom: 18px; }
+  .qbo-h { margin: 0 0 6px; font-size: 1.5rem; color: #681e3a; }
+  .qbo-sub { margin: 0 0 18px; color: #5b484e; font-size: 0.96rem; line-height: 1.5; }
+  .badge { display: inline-block; padding: 5px 11px; border-radius: 999px; font-size: 0.84rem; font-weight: 600; }
+  .badge-ok { background: #e6f6ec; color: #136f38; }
+  .badge-wait { background: #fff4df; color: #8c5a00; }
+  .badge-err { background: #fdecec; color: #9c1d1d; }
+  .steps { margin: 0 0 18px; padding-left: 20px; color: #3d2c32; font-size: 0.95rem; line-height: 1.65; }
+  .steps li { margin-bottom: 8px; }
+  .uri-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #f6eff2; border: 1px solid rgba(104,30,58,0.18); border-radius: 9px; padding: 10px 12px; margin: 8px 0 16px; }
+  .uri-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92rem; color: #681e3a; word-break: break-all; flex: 1; }
+  .fld { margin-bottom: 14px; }
+  .fld label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 5px; color: #3d2c32; }
+  .fld input { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid #d5c6cb; border-radius: 9px; font-size: 0.96rem; background: #fff; color: #222; }
+  .fld input:focus { outline: 2px solid #681e3a; border-color: #681e3a; }
+  .btn-main { background: #681e3a; color: #fff; border: 0; border-radius: 10px; padding: 12px 20px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+  .btn-main:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-sm { background: #681e3a; color: #fff; border: 0; border-radius: 7px; padding: 7px 12px; font-size: 0.84rem; font-weight: 600; cursor: pointer; }
+  .btn-ghost-sm { background: transparent; color: #681e3a; border: 1px solid rgba(104,30,58,0.35); border-radius: 8px; padding: 8px 14px; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+  .msg { margin-top: 14px; padding: 12px 14px; border-radius: 9px; font-size: 0.94rem; line-height: 1.45; display: none; }
+  .msg.show { display: block; }
+  .msg.ok { background: #e6f6ec; color: #136f38; border: 1px solid #b8e3c7; }
+  .msg.err { background: #fdecec; color: #9c1d1d; border: 1px solid #f4c2c2; }
+  .meta-line { font-size: 0.88rem; color: #5b484e; margin-top: 10px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <a href="../" class="brand" aria-label="Heimshtut home"><img src="../img/logo_light.png" alt="Heimshtut" width="132" height="52"></a>
+  </div>
+</header>
+
+<main class="qbo-wrap">
+  <div class="qbo-card">
+    <h1 class="qbo-h">QuickBooks Online Auto-Sync</h1>
+    <p class="qbo-sub">Automatically checks/creates a customer in QuickBooks Online whenever a payment completes on www.heimshtut.com (Classifieds, Rentals, or Invitations).</p>
+    <div id="statusBadge"><span class="badge badge-wait">Checking connection…</span></div>
+    <div id="statusMeta" class="meta-line"></div>
+    <div id="connectedActions" style="margin-top:14px; display:none;">
+      <button type="button" id="disconnectBtn" class="btn-ghost-sm">Disconnect / Switch Account</button>
+    </div>
+  </div>
+
+  <div class="qbo-card" id="keyCard" style="display:none;">
+    <h2 style="margin:0 0 8px; font-size:1.15rem; color:#681e3a;">Enter Setup Code</h2>
+    <p class="qbo-sub">Open the full link Tab sent you, or paste your setup code below:</p>
+    <div class="fld">
+      <label for="setupKeyInput">Setup Code</label>
+      <input id="setupKeyInput" type="password" autocomplete="off" placeholder="Paste setup code">
+    </div>
+    <button type="button" id="saveKeyBtn" class="btn-main">Continue</button>
+  </div>
+
+  <div class="qbo-card" id="setupCard" style="display:none;">
+    <h2 style="margin:0 0 10px; font-size:1.15rem; color:#681e3a;">Connect in 3 Quick Steps</h2>
+    <ol class="steps">
+      <li>Go to <strong>developer.intuit.com</strong>, sign in, and create an app (select <strong>QuickBooks Online Accounting</strong>). If App Settings asks for a Privacy Policy or EULA link to unlock Production keys, enter <strong>https://www.heimshtut.com/</strong>.</li>
+      <li>Under <strong>Keys &amp; credentials &rarr; Production</strong>, add this exact <strong>Redirect URI</strong>:
+        <div class="uri-row">
+          <span class="uri-code" id="redirText">https://www.heimshtut.com/qbo/</span>
+          <button type="button" class="btn-sm" id="copyUriBtn">Copy URI</button>
+        </div>
+      </li>
+      <li>Paste your Production <strong>Client ID</strong> and <strong>Client Secret</strong> below and click <strong>Connect QuickBooks Online</strong>.</li>
+    </ol>
+
+    <form id="qboForm">
+      <div class="fld">
+        <label for="clientId">Client ID</label>
+        <input id="clientId" type="text" required autocomplete="off" spellcheck="false" placeholder="AB...">
+      </div>
+      <div class="fld">
+        <label for="clientSecret">Client Secret</label>
+        <input id="clientSecret" type="password" required autocomplete="off" spellcheck="false" placeholder="Paste Production Client Secret">
+      </div>
+      <button type="submit" class="btn-main" id="connectBtn">Connect QuickBooks Online</button>
+    </form>
+    <div id="formMsg" class="msg"></div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const WORKER = "https://heimshtut-pay.ads-3ce.workers.dev";
+  const REDIRECT_URI = "https://www.heimshtut.com/qbo/";
+  const params = new URLSearchParams(window.location.search);
+
+  let setupKey = params.get("k") || sessionStorage.getItem("heimshtut_qbo_k") || "";
+  if (params.has("k")) {
+    sessionStorage.setItem("heimshtut_qbo_k", setupKey);
+    params.delete("k");
+    const cleanQ = params.toString();
+    history.replaceState({}, "", window.location.pathname + (cleanQ ? "?" + cleanQ : ""));
+  }
+
+  const badgeEl = document.getElementById("statusBadge");
+  const metaEl = document.getElementById("statusMeta");
+  const keyCard = document.getElementById("keyCard");
+  const setupCard = document.getElementById("setupCard");
+  const connActions = document.getElementById("connectedActions");
+  const formMsg = document.getElementById("formMsg");
+
+  function showMsg(text, kind) {
+    formMsg.textContent = text;
+    formMsg.className = "msg show " + kind;
+  }
+
+  document.getElementById("copyUriBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(REDIRECT_URI);
+      document.getElementById("copyUriBtn").textContent = "Copied!";
+      setTimeout(() => { document.getElementById("copyUriBtn").textContent = "Copy URI"; }, 1800);
+    } catch (_) {}
+  });
+
+  document.getElementById("saveKeyBtn").addEventListener("click", () => {
+    const val = document.getElementById("setupKeyInput").value.trim();
+    if (!val) return;
+    setupKey = val;
+    sessionStorage.setItem("heimshtut_qbo_k", val);
+    boot();
+  });
+
+  document.getElementById("disconnectBtn").addEventListener("click", async () => {
+    if (!confirm("Disconnect QuickBooks Online?")) return;
+    await fetch(WORKER + "/api/qbo-disconnect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-QBO-Setup-Key": setupKey }
+    });
+    boot();
+  });
+
+  document.getElementById("qboForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("connectBtn");
+    btn.disabled = true;
+    btn.textContent = "Starting QuickBooks login…";
+    formMsg.className = "msg";
+    try {
+      const res = await fetch(WORKER + "/api/qbo-init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-QBO-Setup-Key": setupKey },
+        body: JSON.stringify({
+          clientId: document.getElementById("clientId").value.trim(),
+          clientSecret: document.getElementById("clientSecret").value.trim()
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.authUrl) {
+        showMsg(data.error || "Could not start QuickBooks connection.", "err");
+        btn.disabled = false;
+        btn.textContent = "Connect QuickBooks Online";
+        return;
+      }
+      window.location.href = data.authUrl;
+    } catch (err) {
+      showMsg("Network error: " + err.message, "err");
+      btn.disabled = false;
+      btn.textContent = "Connect QuickBooks Online";
+    }
+  });
+
+  async function boot() {
+    if (!setupKey) {
+      badgeEl.innerHTML = '<span class="badge badge-wait">Setup key needed</span>';
+      keyCard.style.display = "block";
+      setupCard.style.display = "none";
+      return;
+    }
+    keyCard.style.display = "none";
+
+    const code = params.get("code");
+    const realmId = params.get("realmId");
+    const state = params.get("state");
+    const oauthErr = params.get("error");
+    if (oauthErr) {
+      setupCard.style.display = "block";
+      showMsg("QuickBooks authorization was cancelled or returned an error: " + oauthErr, "err");
+      history.replaceState({}, "", window.location.pathname);
+    } else if (code && realmId && state) {
+      badgeEl.innerHTML = '<span class="badge badge-wait">Finishing QuickBooks connection…</span>';
+      history.replaceState({}, "", window.location.pathname);
+      try {
+        const ex = await fetch(WORKER + "/api/qbo-exchange", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-QBO-Setup-Key": setupKey },
+          body: JSON.stringify({ code, realmId, state })
+        });
+        const exData = await ex.json();
+        if (!ex.ok || !exData.connected) {
+          setupCard.style.display = "block";
+          showMsg(exData.error || "Failed to finish QuickBooks OAuth exchange.", "err");
+        }
+      } catch (err) {
+        setupCard.style.display = "block";
+        showMsg("Error finishing connection: " + err.message, "err");
+      }
+    }
+
+    try {
+      const res = await fetch(WORKER + "/api/qbo-status", {
+        headers: { "X-QBO-Setup-Key": setupKey }
+      });
+      if (res.status === 401) {
+        sessionStorage.removeItem("heimshtut_qbo_k");
+        setupKey = "";
+        badgeEl.innerHTML = '<span class="badge badge-err">Invalid setup code</span>';
+        keyCard.style.display = "block";
+        setupCard.style.display = "none";
+        return;
+      }
+      const st = await res.json();
+      if (st.connected) {
+        badgeEl.innerHTML = '<span class="badge badge-ok">Connected' + (st.companyName ? ' — ' + st.companyName.replace(/</g, "&lt;") : '') + '</span>';
+        let meta = "Company ID: " + (st.realmId || "—") + " · Duplicate-check enabled (matches email or name before creating).";
+        if (st.lastSync) {
+          meta += "<br>Last sync: " + (st.lastSync.action || "") + " (" + (st.lastSync.displayName || "") + " · " + (st.lastSync.at || "") + ")";
+        }
+        metaEl.innerHTML = meta;
+        connActions.style.display = "block";
+        setupCard.style.display = "none";
+      } else {
+        badgeEl.innerHTML = '<span class="badge badge-wait">Not connected yet</span>';
+        metaEl.textContent = "Complete the 3 steps below once — after that, every website charge syncs automatically.";
+        connActions.style.display = "none";
+        setupCard.style.display = "block";
+      }
+    } catch (err) {
+      badgeEl.innerHTML = '<span class="badge badge-err">Connection check failed</span>';
+      metaEl.textContent = err.message;
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
